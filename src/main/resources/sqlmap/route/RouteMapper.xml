@@ -17,28 +17,44 @@
       <arg column="edge_ids" javaType="java.lang.String"/>
       <arg column="length_m" javaType="java.math.BigDecimal"/>
       <arg column="est_time_min" javaType="java.math.BigDecimal"/>
+      <arg column="ascent_m" javaType="java.math.BigDecimal"/>
+      <arg column="descent_m" javaType="java.math.BigDecimal"/>
       <arg column="geometry_json" javaType="java.lang.String"/>
     </constructor>
   </resultMap>
 
-  <!-- The pgr_dijkstra edge SQL is a fixed literal; user values are bound only as outer parameters.
-       Both directions cost length_m, and only passable edges (pass_yn = 'Y') are loaded.
+  <!-- The pgr_dijkstra edge SQL is a fixed template; user values are bound only as outer parameters.
+       The only value formatted into it is slopePenalty, a server setting bound as float8
+       (0 for distance first).
+       Forward cost is length_m + slopePenalty * fwd_ascent_m and reverse cost uses fwd_descent_m,
+       the ascent when going target -> source. With slopePenalty 0 both costs are equal, so
+       distance first stays direction independent.
+       A NULL elevation counts as 0 ascent in the cost only. Only passable edges (pass_yn = 'Y')
+       are loaded.
        pgr_dijkstra's node is where each edge starts in traversal order, so node = source_node_id
        means the edge is traversed source -> target. Geometry stays in EPSG:5179 until the final
-       ST_Transform to EPSG:4326 for the API. A missing time on any edge yields a NULL total. -->
+       ST_Transform to EPSG:4326 for the API. A missing time or elevation on any edge yields a
+       NULL total. -->
   <select id="findShortestPath" resultMap="pathResult">
     WITH path AS (
       SELECT d.path_seq, d.node, d.edge
       FROM pgr_dijkstra(
-        'SELECT edge_id AS id, source_node_id AS source, target_node_id AS target,
-                length_m::double precision AS cost, length_m::double precision AS reverse_cost
-         FROM trail_edge WHERE pass_yn = ''Y''',
+        format(
+          'SELECT edge_id AS id, source_node_id AS source, target_node_id AS target,
+                  (length_m + %1$s * coalesce(fwd_ascent_m, 0))::double precision AS cost,
+                  (length_m + %1$s * coalesce(fwd_descent_m, 0))::double precision AS reverse_cost
+           FROM trail_edge WHERE pass_yn = ''Y''',
+          #{slopePenalty}::double precision),
         #{startNodeId}::bigint, #{endNodeId}::bigint, true) d
       WHERE d.edge &lt;&gt; -1
     ), traversed AS (
       SELECT p.path_seq, e.edge_id, e.length_m,
              CASE WHEN p.node = e.source_node_id THEN e.fwd_time_min ELSE e.rev_time_min END
                AS time_min,
+             CASE WHEN p.node = e.source_node_id THEN e.fwd_ascent_m ELSE e.fwd_descent_m END
+               AS ascent_m,
+             CASE WHEN p.node = e.source_node_id THEN e.fwd_descent_m ELSE e.fwd_ascent_m END
+               AS descent_m,
              CASE WHEN p.node = e.source_node_id THEN e.geom ELSE ST_Reverse(e.geom) END AS geom
       FROM path p
       JOIN trail_edge e ON e.edge_id = p.edge
@@ -47,6 +63,10 @@
            string_agg(t.edge_id::text, ',' ORDER BY t.path_seq) AS edge_ids,
            round(sum(t.length_m), 1) AS length_m,
            CASE WHEN bool_and(t.time_min IS NOT NULL) THEN sum(t.time_min) END AS est_time_min,
+           CASE WHEN bool_and(t.ascent_m IS NOT NULL) THEN round(sum(t.ascent_m), 1) END
+             AS ascent_m,
+           CASE WHEN bool_and(t.descent_m IS NOT NULL) THEN round(sum(t.descent_m), 1) END
+             AS descent_m,
            ST_AsGeoJSON(ST_Transform(ST_MakeLine(t.geom ORDER BY t.path_seq), 4326), 7, 0)
              AS geometry_json
     FROM traversed t

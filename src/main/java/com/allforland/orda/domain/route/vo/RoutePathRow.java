@@ -14,5 +14,7 @@ public class RoutePathRow {
     private final String edgeIds;
     private final BigDecimal lengthM;
     private final BigDecimal estTimeMin;
+    private final BigDecimal ascentM;
+    private final BigDecimal descentM;
     private final String geometryJson;
 }
