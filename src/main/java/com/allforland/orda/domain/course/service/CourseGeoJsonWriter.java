@@ -3,7 +3,6 @@ package com.allforland.orda.domain.course.service;
 import com.allforland.orda.domain.course.dto.CourseDetailResponse;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.math.BigDecimal;
 import org.geotools.api.feature.simple.SimpleFeatureType;
 import org.geotools.data.geojson.GeoJSONWriter;
 import org.geotools.feature.simple.SimpleFeatureBuilder;
@@ -30,7 +29,7 @@ public class CourseGeoJsonWriter {
         SimpleFeatureBuilder feature = new SimpleFeatureBuilder(COURSE_TYPE);
         feature.set("geometry", GEOMETRY_FACTORY.createLineString(coordinates));
         feature.set("courseName", course.courseName());
-        feature.set("lengthM", course.lengthM());
+        feature.set("lengthM", course.lengthM().doubleValue());
 
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try (GeoJSONWriter writer = new GeoJSONWriter(output)) {
@@ -61,7 +60,7 @@ public class CourseGeoJsonWriter {
         type.setCRS(DefaultGeographicCRS.WGS84);
         type.add("geometry", LineString.class);
         type.add("courseName", String.class);
-        type.add("lengthM", BigDecimal.class);
+        type.add("lengthM", Double.class);
         return type.buildFeatureType();
     }
 
