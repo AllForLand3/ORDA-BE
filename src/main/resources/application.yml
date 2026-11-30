@@ -47,6 +47,14 @@ orda:
     snap-max-distance-m: ${ORDA_ROUTE_SNAP_MAX_DISTANCE_M:300}
     # 완만한 경사 탐색에서 오르막 1m를 몇 m 거리로 볼지 정하는 임시 값
     slope-penalty: ${ORDA_ROUTE_SLOPE_PENALTY:10}
+  chat:
+    # 비어 있으면 챗봇 요청만 CHAT_NOT_CONFIGURED로 응답한다.
+    api-key: ${ANTHROPIC_API_KEY:}
+    model: ${ORDA_CHAT_MODEL:claude-sonnet-5-5}
+    max-tokens: 4096
+    rate-limit:
+      max-requests: 20
+      window-minutes: 10
 server:
   error:
     include-message: never
