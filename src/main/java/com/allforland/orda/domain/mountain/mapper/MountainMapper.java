@@ -1,5 +1,6 @@
 package com.allforland.orda.domain.mountain.mapper;
 
+import com.allforland.orda.domain.mountain.dto.KeyPlaceItem;
 import com.allforland.orda.domain.mountain.dto.MountainDetailResponse;
 import com.allforland.orda.domain.mountain.dto.MountainListItem;
 import com.allforland.orda.domain.mountain.dto.MountainSearchRequest;
@@ -17,6 +18,8 @@ public interface MountainMapper {
     long count(@Param("request") MountainSearchRequest request);
 
     MountainDetailResponse findById(Long mountainId);
+
+    List<KeyPlaceItem> findKeyPlaces(Long mountainId);
 
     List<ServiceAreaRow> findServiceAreas(Long mountainId);
 }
