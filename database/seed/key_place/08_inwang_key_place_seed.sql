@@ -1,348 +1,153 @@
+-- 인왕산 key_place Seed: 최종 14개
+-- 출발/도착 구분 없이 상호 선택하며, 정확한 장소점이 아니면 방면/인근으로 표시한다.
 BEGIN;
-
--- 인왕산 주요지점 Seed
--- 현재 gwanak_dev 검증(2026-11-30)을 기준으로 한다.
--- VERIFIED: 위치와 정상까지의 현재 네트워크 경로를 함께 확인했다.
--- UNVERIFIED: 위치는 확인했지만 네트워크 단절 또는 대표 노드 오차가 남아 있다.
+SELECT pg_advisory_xact_lock(5179, 9);
 
 DO $$
 BEGIN
-    IF (SELECT COUNT(*) FROM public.mountain WHERE mountain_nm = '인왕산') <> 1 THEN
-        RAISE EXCEPTION 'mountain_nm=인왕산 행은 정확히 1개여야 합니다.';
-    END IF;
-END
-$$;
+ IF (SELECT COUNT(*) FROM public.mountain WHERE mountain_id=9 AND mountain_nm='인왕산') <> 1 THEN
+  RAISE EXCEPTION '인왕산(mountain_id 9)을 찾을 수 없습니다.';
+ END IF;
+END $$;
 
--- 이 Seed의 초기 적용본에서 대표 노드 위치를 정확한 장소명처럼 표기한 경우만 정정한다.
--- 다른 데이터셋의 동명 장소는 변경하지 않는다.
-UPDATE public.key_place AS place
-SET place_nm = '범바위 인근'
-FROM public.source_dataset AS dataset,
-     public.trail_node AS node
-WHERE place.dataset_id = dataset.dataset_id
-  AND dataset.dataset_nm = 'ORDA 인왕산 주요지점'
-  AND dataset.data_ver = 'v1'
-  AND place.place_nm = '범바위'
-  AND node.node_id = 1925
-  AND node.place_id = place.place_id
-  AND ST_Distance(place.geom, node.geom) <= 0.001
-  AND NOT EXISTS (
-      SELECT 1
-      FROM public.key_place AS target
-      WHERE target.mountain_id = place.mountain_id
-        AND target.place_nm = '범바위 인근'
-  );
-
-SELECT pg_advisory_xact_lock(
-    5179,
-    (SELECT mountain_id::integer FROM public.mountain WHERE mountain_nm = '인왕산')
-);
-
-INSERT INTO public.source_dataset (
-    dataset_nm, origin_cd, data_type_cd, provider_nm, source_url,
-    collect_de, data_ver, dataset_desc
-)
-VALUES (
-    'ORDA 인왕산 주요지점', 'TEAM', 'PLACE', 'ORDA',
-    'https://seoulhiking.or.kr/data/mountain_pdf/note_20250520102850103_01.pdf',
-    DATE '2026-11-30', 'v1',
-    '인왕산 대표 출발지 5곳과 정상·범바위. 서울시·서울관광재단 코스 및 현재 DB 노드/연결요소 검증 결과를 반영.'
-)
-ON CONFLICT (dataset_nm, data_ver) DO NOTHING;
+INSERT INTO public.source_dataset
+(dataset_nm,origin_cd,data_type_cd,provider_nm,source_url,collect_de,data_ver,dataset_desc)
+VALUES ('ORDA 인왕산 주요지점','TEAM','PLACE','ORDA',NULL,CURRENT_DATE,'v1',
+'인왕산 최종 주요지점 14개. 확정 노드, 원천 trail_spot 최근접성, 활성 네트워크 연결을 검증.')
+ON CONFLICT (dataset_nm,data_ver) DO NOTHING;
 
 DO $$
 BEGIN
-    IF (
-        SELECT COUNT(*)
-        FROM public.source_dataset
-        WHERE dataset_nm = 'ORDA 인왕산 주요지점' AND data_ver = 'v1'
-    ) <> 1 THEN
-        RAISE EXCEPTION '인왕산 주요지점 source_dataset은 정확히 1개여야 합니다.';
-    END IF;
+ IF (SELECT COUNT(*) FROM public.source_dataset WHERE dataset_nm='ORDA 인왕산 주요지점' AND data_ver='v1') <> 1 THEN
+  RAISE EXCEPTION '인왕산 source_dataset은 정확히 1개여야 합니다.';
+ END IF;
+ IF EXISTS (SELECT 1 FROM public.source_dataset WHERE dataset_nm='ORDA 인왕산 주요지점' AND data_ver='v1'
+  AND (origin_cd,data_type_cd,provider_nm) IS DISTINCT FROM ('TEAM'::varchar,'PLACE'::varchar,'ORDA'::varchar)) THEN
+  RAISE EXCEPTION '인왕산 source_dataset 메타데이터가 충돌합니다.';
+ END IF;
+END $$;
 
-    IF EXISTS (
-        SELECT 1
-        FROM public.source_dataset
-        WHERE dataset_nm = 'ORDA 인왕산 주요지점'
-          AND data_ver = 'v1'
-          AND (origin_cd, data_type_cd, provider_nm)
-              IS DISTINCT FROM ('TEAM'::varchar, 'PLACE'::varchar, 'ORDA'::varchar)
-    ) THEN
-        RAISE EXCEPTION '기존 인왕산 주요지점 source_dataset 메타데이터가 충돌합니다.';
-    END IF;
-END
-$$;
-
-CREATE TEMP TABLE seed_key_places (
-    place_key varchar(30) PRIMARY KEY,
-    place_nm varchar(100) NOT NULL UNIQUE,
-    place_type_cd varchar(20) NOT NULL,
-    node_id bigint NOT NULL UNIQUE,
-    verify_status_cd varchar(20) NOT NULL,
-    expected_spot_id bigint,
-    external_longitude double precision,
-    external_latitude double precision,
-    max_distance_m double precision,
-    route_to_summit_required_yn char(1) NOT NULL,
-    mapping_note text NOT NULL
+CREATE TEMP TABLE seed_key_places(
+ seed_key varchar(40) PRIMARY KEY, place_nm varchar(120) NOT NULL UNIQUE,
+ place_type_cd varchar(20) NOT NULL, node_id bigint NOT NULL UNIQUE,
+ verify_status_cd varchar(20) NOT NULL, expected_spot_id bigint NOT NULL UNIQUE,
+ expected_distance_m float8 NOT NULL, distance_tolerance_m float8 NOT NULL, note text NOT NULL
 ) ON COMMIT DROP;
 
 INSERT INTO seed_key_places VALUES
-    ('SAJIK', '사직공원(경복궁역) 방면', 'ENTRANCE', 1864, 'UNVERIFIED',
-     3497, NULL, NULL, 1.0, 'N',
-     'spot 3497 시종점·단군신전과 0m. 사직동구간에 연결되지만 component 2로 정상과 단절.'),
-    ('DONGNIMMUN', '독립문역 방면', 'ENTRANCE', 1872, 'UNVERIFIED',
-     3477, NULL, NULL, 1.0, 'N',
-     'spot 3477 시종점·무악동지하수와 0m. 무악동구간에 연결되지만 component 3으로 정상과 단절.'),
-    ('YOON_DONG_JU', '윤동주문학관(창의문) 방면', 'ENTRANCE', 1861, 'VERIFIED',
-     NULL, 126.967068, 37.592098, 50.0, 'Y',
-     '공개 위치에서 44.75m. component 1이며 정상까지 경로 1,470.70m 확인.'),
-    ('HONGJIMUN', '홍지문(홍제역 방면)', 'ENTRANCE', 1911, 'VERIFIED',
-     3451, NULL, NULL, 1.0, 'Y',
-     'spot 3451 홍지문옆과 0m. component 1이며 정상까지 경로 1,933.10m 확인.'),
-    ('SUSEONGDONG', '수성동계곡 방면', 'ENTRANCE', 1888, 'UNVERIFIED',
-     NULL, 126.9628389, 37.5822833, 110.0, 'N',
-     '서울시 생태조사 공개 위치에서 98.66m. component 2로 정상과 단절.'),
-    ('SUMMIT', '인왕산 정상', 'SUMMIT', 1875, 'VERIFIED',
-     3457, NULL, NULL, 1.0, 'Y',
-     'spot 3457 인왕산정상과 0m. component 1.'),
-    ('BEOMBAWI', '범바위 인근', 'VIEW', 1925, 'UNVERIFIED',
-     NULL, NULL, NULL, NULL, 'Y',
-     '공식 코스상 정상 남쪽 약 0.45~0.50km. edge 2902 내부에 노드가 없어 정상에서 경로 307m인 연결 node 1925를 대표 사용.');
-
--- 노드 소속과 활성 edge를 검증한다.
-DO $$
-DECLARE
-    mountain_id_value bigint;
-    invalid_names text;
-BEGIN
-    SELECT mountain_id INTO STRICT mountain_id_value
-    FROM public.mountain WHERE mountain_nm = '인왕산';
-
-    SELECT string_agg(seed.place_nm, ', ' ORDER BY seed.place_nm)
-    INTO invalid_names
-    FROM seed_key_places AS seed
-    LEFT JOIN public.trail_node AS node
-      ON node.node_id = seed.node_id AND node.mountain_id = mountain_id_value
-    WHERE node.node_id IS NULL
-       OR COALESCE(node.edge_cnt, 0) = 0
-       OR NOT EXISTS (
-            SELECT 1 FROM public.trail_edge AS edge
-            WHERE edge.mountain_id = mountain_id_value
-              AND edge.pass_yn = 'Y'
-              AND seed.node_id IN (edge.source_node_id, edge.target_node_id)
-       );
-
-    IF invalid_names IS NOT NULL THEN
-        RAISE EXCEPTION '인왕산 활성 네트워크 노드가 아닌 매핑: %', invalid_names;
-    END IF;
-END
-$$;
-
--- trail_spot 기반 매핑의 거리와 산 소속을 검증한다.
-DO $$
-DECLARE
-    mountain_id_value bigint;
-    invalid_names text;
-BEGIN
-    SELECT mountain_id INTO STRICT mountain_id_value
-    FROM public.mountain WHERE mountain_nm = '인왕산';
-
-    SELECT string_agg(seed.place_nm, ', ' ORDER BY seed.place_nm)
-    INTO invalid_names
-    FROM seed_key_places AS seed
-    LEFT JOIN public.trail_spot AS spot
-      ON spot.spot_id = seed.expected_spot_id
-     AND spot.mountain_id = mountain_id_value
-    JOIN public.trail_node AS node ON node.node_id = seed.node_id
-    WHERE seed.expected_spot_id IS NOT NULL
-      AND (spot.spot_id IS NULL OR ST_Distance(spot.geom, node.geom) > seed.max_distance_m);
-
-    IF invalid_names IS NOT NULL THEN
-        RAISE EXCEPTION 'trail_spot 검증 실패: %', invalid_names;
-    END IF;
-END
-$$;
-
--- 외부 좌표 기반 매핑의 거리를 검증한다.
-DO $$
-DECLARE
-    invalid_names text;
-BEGIN
-    SELECT string_agg(seed.place_nm, ', ' ORDER BY seed.place_nm)
-    INTO invalid_names
-    FROM seed_key_places AS seed
-    JOIN public.trail_node AS node ON node.node_id = seed.node_id
-    WHERE seed.external_longitude IS NOT NULL
-      AND ST_Distance(
-            node.geom,
-            ST_Transform(
-                ST_SetSRID(ST_MakePoint(seed.external_longitude, seed.external_latitude), 4326),
-                5179
-            )
-          ) > seed.max_distance_m;
-
-    IF invalid_names IS NOT NULL THEN
-        RAISE EXCEPTION '외부 위치 허용 거리 초과: %', invalid_names;
-    END IF;
-END
-$$;
-
--- VERIFIED 및 범바위 대표 노드는 정상까지 경로가 있어야 한다.
-DO $$
-DECLARE
-    mountain_id_value bigint;
-    invalid_names text;
-BEGIN
-    SELECT mountain_id INTO STRICT mountain_id_value
-    FROM public.mountain WHERE mountain_nm = '인왕산';
-
-    SELECT string_agg(seed.place_nm, ', ' ORDER BY seed.place_nm)
-    INTO invalid_names
-    FROM seed_key_places AS seed
-    WHERE seed.route_to_summit_required_yn = 'Y'
-      AND seed.node_id <> 1875
-      AND NOT EXISTS (
-          SELECT 1
-          FROM pgr_dijkstra(
-              format(
-                  'SELECT edge_id AS id, source_node_id AS source,
-                          target_node_id AS target, length_m::float8 AS cost
-                   FROM public.trail_edge
-                   WHERE mountain_id = %s AND pass_yn = ''Y''',
-                  mountain_id_value
-              ),
-              seed.node_id, 1875, false
-          ) AS route
-          WHERE route.edge <> -1
-      );
-
-    IF invalid_names IS NOT NULL THEN
-        RAISE EXCEPTION '정상까지 경로가 없는 검증 대상: %', invalid_names;
-    END IF;
-END
-$$;
-
--- 기존 동일 이름 행은 같은 유형·상태·위치일 때만 재사용한다.
-DO $$
-DECLARE
-    conflict_names text;
-BEGIN
-    SELECT string_agg(seed.place_nm, ', ' ORDER BY seed.place_nm)
-    INTO conflict_names
-    FROM seed_key_places AS seed
-    JOIN public.mountain AS mountain ON mountain.mountain_nm = '인왕산'
-    JOIN public.key_place AS existing
-      ON existing.mountain_id = mountain.mountain_id
-     AND existing.place_nm = seed.place_nm
-    JOIN public.trail_node AS node ON node.node_id = seed.node_id
-    WHERE existing.place_type_cd IS DISTINCT FROM seed.place_type_cd
-       OR existing.verify_status_cd IS DISTINCT FROM seed.verify_status_cd
-       OR existing.use_yn IS DISTINCT FROM 'Y'
-       OR ST_Distance(existing.geom, node.geom) > 0.001;
-
-    IF conflict_names IS NOT NULL THEN
-        RAISE EXCEPTION '기존 key_place와 충돌: %', conflict_names;
-    END IF;
-
-    IF EXISTS (
-        SELECT 1
-        FROM public.key_place AS existing
-        JOIN public.mountain AS mountain ON mountain.mountain_id = existing.mountain_id
-        WHERE mountain.mountain_nm = '인왕산'
-          AND existing.place_nm IN (SELECT place_nm FROM seed_key_places)
-        GROUP BY existing.place_nm HAVING COUNT(*) > 1
-    ) THEN
-        RAISE EXCEPTION '인왕산 key_place에 같은 이름의 중복 행이 있습니다.';
-    END IF;
-END
-$$;
-
-INSERT INTO public.key_place (
-    mountain_id, dataset_id, place_nm, place_type_cd, geom, verify_status_cd, use_yn
-)
-SELECT
-    mountain.mountain_id, dataset.dataset_id, seed.place_nm, seed.place_type_cd,
-    node.geom, seed.verify_status_cd, 'Y'
-FROM seed_key_places AS seed
-JOIN public.trail_node AS node ON node.node_id = seed.node_id
-JOIN public.mountain AS mountain ON mountain.mountain_id = node.mountain_id
-JOIN public.source_dataset AS dataset
-  ON dataset.dataset_nm = 'ORDA 인왕산 주요지점' AND dataset.data_ver = 'v1'
-WHERE mountain.mountain_nm = '인왕산'
-  AND NOT EXISTS (
-      SELECT 1 FROM public.key_place AS existing
-      WHERE existing.mountain_id = mountain.mountain_id
-        AND existing.place_nm = seed.place_nm
-  )
-ORDER BY seed.place_key;
-
--- 다른 key_place가 연결된 노드는 덮어쓰지 않는다.
-DO $$
-DECLARE
-    conflict_names text;
-BEGIN
-    SELECT string_agg(seed.place_nm, ', ' ORDER BY seed.place_nm)
-    INTO conflict_names
-    FROM seed_key_places AS seed
-    JOIN public.trail_node AS node ON node.node_id = seed.node_id
-    JOIN public.key_place AS expected
-      ON expected.mountain_id = node.mountain_id AND expected.place_nm = seed.place_nm
-    WHERE node.place_id IS NOT NULL AND node.place_id <> expected.place_id;
-
-    IF conflict_names IS NOT NULL THEN
-        RAISE EXCEPTION '노드가 이미 다른 key_place에 연결됨: %', conflict_names;
-    END IF;
-END
-$$;
-
-UPDATE public.trail_node AS node
-SET place_id = place.place_id
-FROM seed_key_places AS seed
-JOIN public.mountain AS mountain ON mountain.mountain_nm = '인왕산'
-JOIN public.key_place AS place
-  ON place.mountain_id = mountain.mountain_id AND place.place_nm = seed.place_nm
-WHERE node.node_id = seed.node_id
-  AND node.mountain_id = mountain.mountain_id
-  AND node.place_id IS DISTINCT FROM place.place_id;
+    ('N1861', '윤동주문학관(창의문) 방면', 'ENTRANCE', 1861, 'UNVERIFIED', 3498, 0.00, 0.10, '확정 node 1861; 원천 spot 3498 기준 최근접 검증. 비일치 장소는 방면/인근 표기.'),
+    ('N1911', '홍지문(홍제역 방면)', 'ENTRANCE', 1911, 'UNVERIFIED', 3451, 0.00, 0.10, '확정 node 1911; 원천 spot 3451 기준 최근접 검증. 비일치 장소는 방면/인근 표기.'),
+    ('N1875', '인왕산 정상', 'SUMMIT', 1875, 'VERIFIED', 3457, 0.00, 0.05, '확정 node 1875; 원천 spot 3457 기준 최근접 검증. 비일치 장소는 방면/인근 표기.'),
+    ('N1925', '범바위 인근', 'VIEW', 1925, 'UNVERIFIED', 3455, 0.00, 0.10, '확정 node 1925; 원천 spot 3455 기준 최근접 검증. 비일치 장소는 방면/인근 표기.'),
+    ('N1910', '홍지문 북측 등산로 시작점', 'ENTRANCE', 1910, 'UNVERIFIED', 3434, 0.00, 0.10, '확정 node 1910; 원천 spot 3434 기준 최근접 검증. 비일치 장소는 방면/인근 표기.'),
+    ('N1898', '홍제3동 북측 등산로 시작점', 'ENTRANCE', 1898, 'UNVERIFIED', 3427, 0.00, 0.10, '확정 node 1898; 원천 spot 3427 기준 최근접 검증. 비일치 장소는 방면/인근 표기.'),
+    ('N1897', '홍제3동 쌈지공원 방면', 'ENTRANCE', 1897, 'UNVERIFIED', 3428, 0.00, 0.10, '확정 node 1897; 원천 spot 3428 기준 최근접 검증. 비일치 장소는 방면/인근 표기.'),
+    ('N1890', '독립문역·홍제동 방면', 'ENTRANCE', 1890, 'UNVERIFIED', 3435, 0.00, 0.10, '확정 node 1890; 원천 spot 3435 기준 최근접 검증. 비일치 장소는 방면/인근 표기.'),
+    ('N1929', '부암동주민센터 방면', 'ENTRANCE', 1929, 'UNVERIFIED', 3493, 0.00, 0.10, '확정 node 1929; 원천 spot 3493 기준 최근접 검증. 비일치 장소는 방면/인근 표기.'),
+    ('N1867', '윤웅렬별서 방면', 'ENTRANCE', 1867, 'UNVERIFIED', 3486, 0.00, 0.10, '확정 node 1867; 원천 spot 3486 기준 최근접 검증. 비일치 장소는 방면/인근 표기.'),
+    ('N1931', '해맞이동산 방면', 'ENTRANCE', 1931, 'UNVERIFIED', 3494, 0.00, 0.10, '확정 node 1931; 원천 spot 3494 기준 최근접 검증. 비일치 장소는 방면/인근 표기.'),
+    ('N1916', '수성동계곡 방면', 'ENTRANCE', 1916, 'UNVERIFIED', 3483, 0.00, 0.10, '확정 node 1916; 원천 spot 3483 기준 최근접 검증. 비일치 장소는 방면/인근 표기.'),
+    ('N1927', '사직공원(경복궁역) 방면', 'ENTRANCE', 1927, 'UNVERIFIED', 3482, 0.00, 0.10, '확정 node 1927; 원천 spot 3482 기준 최근접 검증. 비일치 장소는 방면/인근 표기.'),
+    ('N1924', '기차바위 인근', 'VIEW', 1924, 'UNVERIFIED', 3456, 0.00, 0.10, '확정 node 1924; 원천 spot 3456 기준 최근접 검증. 비일치 장소는 방면/인근 표기.');
 
 DO $$
-DECLARE
-    place_count integer;
-    linked_count integer;
+DECLARE invalid text;
 BEGIN
-    SELECT COUNT(*) INTO place_count
-    FROM public.key_place AS place
-    JOIN public.mountain AS mountain ON mountain.mountain_id = place.mountain_id
-    WHERE mountain.mountain_nm = '인왕산'
-      AND place.place_nm IN (SELECT place_nm FROM seed_key_places)
-      AND place.use_yn = 'Y';
+ IF (SELECT COUNT(*) FROM seed_key_places) <> 14 THEN RAISE EXCEPTION '인왕산 Seed는 14개여야 합니다.'; END IF;
+ WITH checked AS (
+  SELECT s.*,n.mountain_id node_mountain_id,p.mountain_id spot_mountain_id,
+   ST_Distance(n.geom,p.geom) actual_distance_m,
+   (SELECT x.node_id FROM public.trail_node x WHERE x.mountain_id=9
+    ORDER BY ST_Distance(x.geom,p.geom),x.node_id LIMIT 1) nearest_node_id,
+   (SELECT COUNT(*) FROM public.trail_edge e WHERE e.mountain_id=9 AND e.pass_yn='Y'
+    AND s.node_id IN(e.source_node_id,e.target_node_id)) active_edge_count
+  FROM seed_key_places s
+  LEFT JOIN public.trail_node n ON n.node_id=s.node_id
+  LEFT JOIN public.trail_spot p ON p.spot_id=s.expected_spot_id
+ )
+ SELECT string_agg(format('%s(node %s, nearest %s, distance %sm)',place_nm,node_id,nearest_node_id,
+  round(actual_distance_m::numeric,2)),', ' ORDER BY place_nm) INTO invalid
+ FROM checked WHERE node_mountain_id IS DISTINCT FROM 9::bigint OR spot_mountain_id IS DISTINCT FROM 9::bigint
+  OR nearest_node_id IS DISTINCT FROM node_id OR abs(actual_distance_m-expected_distance_m)>distance_tolerance_m
+  OR active_edge_count=0;
+ IF invalid IS NOT NULL THEN RAISE EXCEPTION '인왕산 최근접 노드/원천 지점 검증 실패: %',invalid; END IF;
+END $$;
 
-    SELECT COUNT(*) INTO linked_count
-    FROM seed_key_places AS seed
-    JOIN public.trail_node AS node ON node.node_id = seed.node_id
-    JOIN public.key_place AS place
-      ON place.place_id = node.place_id AND place.place_nm = seed.place_nm;
+CREATE TEMP TABLE seed_components ON COMMIT DROP AS
+SELECT component,node FROM pgr_connectedComponents(
+ 'SELECT edge_id AS id, source_node_id AS source, target_node_id AS target, length_m::float8 AS cost '
+ || 'FROM public.trail_edge WHERE mountain_id=9 AND pass_yn=''Y''');
 
-    IF place_count <> 7 OR linked_count <> 7 THEN
-        RAISE EXCEPTION '인왕산 key_place 검증 실패: place %, node 연결 %', place_count, linked_count;
-    END IF;
-END
-$$;
+DO $$
+DECLARE ref_component bigint; invalid text;
+BEGIN
+ SELECT component INTO ref_component FROM seed_components WHERE node=1875;
+ SELECT string_agg(s.node_id::text,', ' ORDER BY s.node_id) INTO invalid
+ FROM seed_key_places s LEFT JOIN seed_components c ON c.node=s.node_id
+ WHERE c.component IS DISTINCT FROM ref_component;
+ IF ref_component IS NULL OR invalid IS NOT NULL THEN
+  RAISE EXCEPTION '인왕산 활성 네트워크 연결 실패: 기준 %, 미연결 %',ref_component,invalid;
+ END IF;
+END $$;
 
+DO $$
+DECLARE conflicts text;
+BEGIN
+ SELECT string_agg(s.place_nm,', ' ORDER BY s.place_nm) INTO conflicts
+ FROM seed_key_places s JOIN public.key_place k ON k.mountain_id=9 AND k.place_nm=s.place_nm
+ LEFT JOIN public.trail_node n ON n.node_id=s.node_id AND n.place_id=k.place_id
+ GROUP BY s.place_nm,s.place_type_cd
+ HAVING COUNT(k.place_id)<>1 OR bool_or(n.node_id IS NULL) OR bool_or(k.place_type_cd IS DISTINCT FROM s.place_type_cd);
+ IF conflicts IS NOT NULL THEN RAISE EXCEPTION '인왕산 기존 이름/노드 충돌: %',conflicts; END IF;
+ SELECT string_agg(s.node_id::text,', ' ORDER BY s.node_id) INTO conflicts
+ FROM seed_key_places s JOIN public.trail_node n ON n.node_id=s.node_id
+ JOIN public.key_place k ON k.place_id=n.place_id
+ WHERE k.mountain_id IS DISTINCT FROM 9::bigint OR k.place_nm IS DISTINCT FROM s.place_nm
+  OR k.place_type_cd IS DISTINCT FROM s.place_type_cd;
+ IF conflicts IS NOT NULL THEN RAISE EXCEPTION '인왕산 trail_node.place_id 충돌: %',conflicts; END IF;
+END $$;
+
+UPDATE public.key_place k SET
+ dataset_id=d.dataset_id,place_type_cd=s.place_type_cd,geom=n.geom,
+ verify_status_cd=s.verify_status_cd,use_yn='Y'
+FROM seed_key_places s JOIN public.trail_node n ON n.node_id=s.node_id
+CROSS JOIN (SELECT dataset_id FROM public.source_dataset
+ WHERE dataset_nm='ORDA 인왕산 주요지점' AND data_ver='v1') d
+WHERE k.mountain_id=9 AND k.place_nm=s.place_nm;
+
+INSERT INTO public.key_place(mountain_id,dataset_id,place_nm,place_type_cd,geom,verify_status_cd,use_yn)
+SELECT 9,d.dataset_id,s.place_nm,s.place_type_cd,n.geom,s.verify_status_cd,'Y'
+FROM seed_key_places s JOIN public.trail_node n ON n.node_id=s.node_id
+CROSS JOIN (SELECT dataset_id FROM public.source_dataset
+ WHERE dataset_nm='ORDA 인왕산 주요지점' AND data_ver='v1') d
+WHERE NOT EXISTS(SELECT 1 FROM public.key_place k WHERE k.mountain_id=9 AND k.place_nm=s.place_nm);
+
+UPDATE public.trail_node n SET place_id=k.place_id
+FROM seed_key_places s JOIN public.key_place k ON k.mountain_id=9 AND k.place_nm=s.place_nm
+WHERE n.node_id=s.node_id AND n.mountain_id=9 AND n.place_id IS DISTINCT FROM k.place_id;
+
+UPDATE public.key_place k SET use_yn='N'
+WHERE k.mountain_id=9 AND k.use_yn='Y'
+ AND EXISTS(SELECT 1 FROM public.trail_node n WHERE n.place_id=k.place_id AND n.mountain_id=9)
+ AND NOT EXISTS(SELECT 1 FROM seed_key_places s JOIN public.trail_node n ON n.node_id=s.node_id WHERE n.place_id=k.place_id);
+
+DO $$
+DECLARE selected_count int; active_count int;
+BEGIN
+ SELECT COUNT(*) INTO selected_count FROM seed_key_places s
+ JOIN public.trail_node n ON n.node_id=s.node_id AND n.mountain_id=9
+ JOIN public.key_place k ON k.place_id=n.place_id AND k.mountain_id=9 AND k.place_nm=s.place_nm
+  AND k.place_type_cd=s.place_type_cd AND k.verify_status_cd=s.verify_status_cd AND k.use_yn='Y'
+  AND ST_Distance(k.geom,n.geom)<=0.001;
+ SELECT COUNT(*) INTO active_count FROM public.key_place k WHERE k.mountain_id=9 AND k.use_yn='Y'
+  AND k.verify_status_cd<>'REJECTED' AND EXISTS(SELECT 1 FROM public.trail_node n WHERE n.place_id=k.place_id AND n.mountain_id=9);
+ IF selected_count<>14 OR active_count<>14 THEN
+  RAISE EXCEPTION '인왕산 최종 검증 실패: 선택 %, 활성 % (기대 14)',selected_count,active_count;
+ END IF;
+END $$;
 COMMIT;
 
-SELECT
-    mountain.mountain_nm, place.place_id, place.place_type_cd, place.place_nm,
-    place.verify_status_cd, node.node_id, node.component_no, node.edge_cnt,
-    ST_X(ST_Transform(node.geom, 4326)) AS longitude,
-    ST_Y(ST_Transform(node.geom, 4326)) AS latitude
-FROM public.key_place AS place
-JOIN public.mountain AS mountain ON mountain.mountain_id = place.mountain_id
-JOIN public.trail_node AS node ON node.place_id = place.place_id
-WHERE mountain.mountain_nm = '인왕산'
-  AND place.dataset_id = (
-      SELECT dataset_id FROM public.source_dataset
-      WHERE dataset_nm = 'ORDA 인왕산 주요지점' AND data_ver = 'v1'
-  )
-ORDER BY place.place_type_cd, place.place_nm;
+SELECT n.node_id,k.place_nm,k.place_type_cd,k.verify_status_cd,k.use_yn
+FROM public.trail_node n JOIN public.key_place k ON k.place_id=n.place_id
+WHERE n.mountain_id=9 AND k.use_yn='Y'
+ORDER BY k.place_type_cd,k.place_nm;
