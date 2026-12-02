@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -44,8 +45,11 @@ public class MountainController {
                             + " 각 항목의 nodeId를 경로 탐색 API의 startNodeId 또는 endNodeId로 사용합니다."
                             + " 위치는 실제 연결된 등산로 노드의 EPSG:4326 GeoJSON Point입니다.")
     @GetMapping("/{mountainId}/key-places")
-    public ResponseEntity<KeyPlaceListResponse> getKeyPlaces(@PathVariable Long mountainId) {
-        return ResponseEntity.ok(mountainService.getKeyPlaces(mountainId));
+    public ResponseEntity<KeyPlaceListResponse> getKeyPlaces(
+            @PathVariable Long mountainId,
+            @RequestParam(required = false) String placeType,
+            @RequestParam(required = false) String keyword) {
+        return ResponseEntity.ok(mountainService.getKeyPlaces(mountainId, placeType, keyword));
     }
 
     @Operation(

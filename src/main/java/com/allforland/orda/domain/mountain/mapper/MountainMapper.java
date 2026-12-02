@@ -19,7 +19,10 @@ public interface MountainMapper {
 
     MountainDetailResponse findById(Long mountainId);
 
-    List<KeyPlaceItem> findKeyPlaces(Long mountainId);
+    List<KeyPlaceItem> findKeyPlaces(
+            @Param("mountainId") Long mountainId,
+            @Param("placeType") String placeType,
+            @Param("keyword") String keyword);
 
     List<ServiceAreaRow> findServiceAreas(Long mountainId);
 }

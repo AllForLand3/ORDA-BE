@@ -155,6 +155,12 @@
           AND place.use_yn = 'Y'
           AND place.verify_status_cd &lt;&gt; 'REJECTED'
           AND mountain.use_yn = 'Y'
+        <if test="placeType != null">
+          AND place.place_type_cd = #{placeType}
+        </if>
+        <if test="keyword != null">
+          AND place.place_nm ILIKE CONCAT('%', #{keyword}, '%')
+        </if>
           AND EXISTS (
               SELECT 1
               FROM trail_edge edge
