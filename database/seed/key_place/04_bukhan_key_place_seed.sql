@@ -105,7 +105,10 @@ BEGIN
  FROM seed_key_places s JOIN public.key_place k ON k.mountain_id=5 AND k.place_nm=s.place_nm
  LEFT JOIN public.trail_node n ON n.node_id=s.node_id AND n.place_id=k.place_id
  GROUP BY s.place_nm,s.place_type_cd
- HAVING COUNT(k.place_id)<>1 OR bool_or(n.node_id IS NULL) OR bool_or(k.place_type_cd IS DISTINCT FROM s.place_type_cd);
+ HAVING COUNT(k.place_id)<>1 OR bool_or(n.node_id IS NULL)
+  OR bool_or(k.place_type_cd IS DISTINCT FROM s.place_type_cd)
+  OR bool_or(k.verify_status_cd IS DISTINCT FROM s.verify_status_cd)
+  OR bool_or(k.use_yn IS DISTINCT FROM 'Y');
  IF conflicts IS NOT NULL THEN RAISE EXCEPTION '북한산 기존 이름/노드 충돌: %',conflicts; END IF;
  SELECT string_agg(s.node_id::text,', ' ORDER BY s.node_id) INTO conflicts
  FROM seed_key_places s JOIN public.trail_node n ON n.node_id=s.node_id
@@ -116,8 +119,7 @@ BEGIN
 END $$;
 
 UPDATE public.key_place k SET
- dataset_id=d.dataset_id,place_type_cd=s.place_type_cd,geom=n.geom,
- verify_status_cd=s.verify_status_cd,use_yn='Y'
+ dataset_id=d.dataset_id,place_type_cd=s.place_type_cd,geom=n.geom
 FROM seed_key_places s JOIN public.trail_node n ON n.node_id=s.node_id
 CROSS JOIN (SELECT dataset_id FROM public.source_dataset
  WHERE dataset_nm='ORDA 북한산 주요지점' AND data_ver='v1') d
@@ -136,6 +138,7 @@ WHERE n.node_id=s.node_id AND n.mountain_id=5 AND n.place_id IS DISTINCT FROM k.
 
 UPDATE public.key_place k SET use_yn='N'
 WHERE k.mountain_id=5 AND k.use_yn='Y'
+ AND k.dataset_id=(SELECT dataset_id FROM public.source_dataset WHERE dataset_nm='ORDA 북한산 주요지점' AND data_ver='v1')
  AND EXISTS(SELECT 1 FROM public.trail_node n WHERE n.place_id=k.place_id AND n.mountain_id=5)
  AND NOT EXISTS(SELECT 1 FROM seed_key_places s JOIN public.trail_node n ON n.node_id=s.node_id WHERE n.place_id=k.place_id);
 
@@ -148,6 +151,7 @@ BEGIN
   AND k.place_type_cd=s.place_type_cd AND k.verify_status_cd=s.verify_status_cd AND k.use_yn='Y'
   AND ST_Distance(k.geom,n.geom)<=0.001;
  SELECT COUNT(*) INTO active_count FROM public.key_place k WHERE k.mountain_id=5 AND k.use_yn='Y'
+  AND k.dataset_id=(SELECT dataset_id FROM public.source_dataset WHERE dataset_nm='ORDA 북한산 주요지점' AND data_ver='v1')
   AND k.verify_status_cd<>'REJECTED' AND EXISTS(SELECT 1 FROM public.trail_node n WHERE n.place_id=k.place_id AND n.mountain_id=5);
  IF selected_count<>22 OR active_count<>22 THEN
   RAISE EXCEPTION '북한산 최종 검증 실패: 선택 %, 활성 % (기대 22)',selected_count,active_count;
