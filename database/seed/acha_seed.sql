@@ -34,7 +34,7 @@ INSERT INTO public.mountain (
 ) VALUES (
     '아차산', '112150201', NULL, 'Y',
     '서울특별시·경기도', '광진구·구리시',
-    '서울특별시·경기도 아차산', 295.70,
+    '서울특별시 광진구', 295.70,
     ST_Transform(ST_SetSRID(ST_MakePoint(127.09835227, 37.56118771), 4326), 5179)
 );
 

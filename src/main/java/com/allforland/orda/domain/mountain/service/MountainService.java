@@ -4,6 +4,8 @@ import com.allforland.orda.common.dto.PageResponse;
 import com.allforland.orda.common.error.BusinessException;
 import com.allforland.orda.common.error.ErrorCode;
 import com.allforland.orda.common.geo.PointGeometry;
+import com.allforland.orda.domain.mountain.dto.KeyPlaceItem;
+import com.allforland.orda.domain.mountain.dto.KeyPlaceListResponse;
 import com.allforland.orda.domain.mountain.dto.MountainDetailResponse;
 import com.allforland.orda.domain.mountain.dto.MountainListItem;
 import com.allforland.orda.domain.mountain.dto.MountainSearchRequest;
@@ -16,10 +18,12 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -77,6 +81,41 @@ public class MountainService {
 
         mountain.setGeometry(point(mountain.getLongitude(), mountain.getLatitude()));
         return mountain;
+    }
+
+    /**
+     * 산별 주요 지점을 출발·도착 공통 선택 목록으로 조회한다.
+     *
+     * @param mountainId 조회할 산 ID
+     * @param placeType 장소 유형 코드. 생략하면 모든 유형을 조회한다.
+     * @param keyword 장소 이름 검색어. 생략하면 이름 조건 없이 조회한다.
+     * @return 경로 탐색 노드와 화면 표시 정보를 포함한 주요 지점 목록
+     * @throws BusinessException 활성 산 정보가 존재하지 않는 경우
+     */
+    @Transactional(readOnly = true)
+    public KeyPlaceListResponse getKeyPlaces(Long mountainId, String placeType, String keyword) {
+        getMountain(mountainId);
+
+        String normalizedPlaceType = normalizeOptional(placeType);
+        if (normalizedPlaceType != null) {
+            normalizedPlaceType = normalizedPlaceType.toUpperCase(Locale.ROOT);
+        }
+
+        List<KeyPlaceItem> items =
+                mountainMapper.findKeyPlaces(
+                        mountainId, normalizedPlaceType, normalizeOptional(keyword));
+        items.forEach(item -> item.setGeometry(point(item.getLongitude(), item.getLatitude())));
+
+        return new KeyPlaceListResponse(Long.toString(mountainId), List.copyOf(items));
+    }
+
+    private String normalizeOptional(String value) {
+        if (value == null) {
+            return null;
+        }
+
+        String normalized = value.trim();
+        return normalized.isEmpty() ? null : normalized;
     }
 
     /*

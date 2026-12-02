@@ -1,6 +1,7 @@
 package com.allforland.orda.domain.mountain.controller;
 
 import com.allforland.orda.common.dto.PageResponse;
+import com.allforland.orda.domain.mountain.dto.KeyPlaceListResponse;
 import com.allforland.orda.domain.mountain.dto.MountainDetailResponse;
 import com.allforland.orda.domain.mountain.dto.MountainListItem;
 import com.allforland.orda.domain.mountain.dto.MountainSearchRequest;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -34,6 +36,20 @@ public class MountainController {
     @GetMapping("/{mountainId}")
     public ResponseEntity<MountainDetailResponse> getMountain(@PathVariable Long mountainId) {
         return ResponseEntity.ok(mountainService.getMountain(mountainId));
+    }
+
+    @Operation(
+            summary = "산별 주요 출발·도착 지점 조회",
+            description =
+                    "산 ID를 기준으로 경로 탐색의 출발지와 도착지에 공통으로 사용할 수 있는 주요 지점을 조회합니다."
+                            + " 각 항목의 nodeId를 경로 탐색 API의 startNodeId 또는 endNodeId로 사용합니다."
+                            + " 위치는 실제 연결된 등산로 노드의 EPSG:4326 GeoJSON Point입니다.")
+    @GetMapping("/{mountainId}/key-places")
+    public ResponseEntity<KeyPlaceListResponse> getKeyPlaces(
+            @PathVariable Long mountainId,
+            @RequestParam(required = false) String placeType,
+            @RequestParam(required = false) String keyword) {
+        return ResponseEntity.ok(mountainService.getKeyPlaces(mountainId, placeType, keyword));
     }
 
     @Operation(
