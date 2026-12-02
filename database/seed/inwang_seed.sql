@@ -33,7 +33,7 @@ INSERT INTO public.mountain (
 ) VALUES (
     '인왕산', '114100401', NULL, 'Y',
     '서울특별시', '종로구·서대문구',
-    '서울특별시 인왕산', 338.20,
+    '서울특별시 종로구 · 서울특별시 서대문구', 338.20,
     ST_Transform(ST_SetSRID(ST_MakePoint(126.95859426, 37.58734299), 4326), 5179)
 );
 
