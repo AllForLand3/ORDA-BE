@@ -1,6 +1,6 @@
--- 북악산 key_place Seed
+-- 북악산 key_place Seed: 최종 15개
 --
--- 실제 장소 좌표에서 현재 북악산 trail_node의 최단 노드를 사용한다.
+-- 확정 node와 원천 trail_spot의 최근접성, 활성 네트워크 연결을 검증한다.
 -- 정확히 일치하지 않는 지점은 '방면' 또는 '인근'으로 표시하고 UNVERIFIED로 둔다.
 -- 모든 지점은 출발/도착 구분 없이 같은 key_place 목록에서 상호 선택할 수 있다.
 
@@ -24,7 +24,7 @@ VALUES (
     'ORDA 북악산 주요지점', 'TEAM', 'PLACE', 'ORDA',
     'https://seoulcitywall.seoul.go.kr/wallcourse/1.do',
     DATE '2026-11-30', 'v1',
-    '창의문·말바위·청와대 권역·청운대 안내소 방면과 백악마루·백악곡성·숙정문 인근. 공식 코스와 현재 DB 최단 노드 검증 결과를 반영.'
+    '북악산 최종 주요지점 15개. 확정 노드, 원천 trail_spot 최근접성, 활성 네트워크 연결을 검증.'
 )
 ON CONFLICT (dataset_nm, data_ver) DO NOTHING;
 
@@ -49,13 +49,18 @@ BEGIN
 END
 $$;
 
+UPDATE public.source_dataset
+SET dataset_desc = '북악산 최종 주요지점 15개. 확정 노드, 원천 trail_spot 최근접성, 활성 네트워크 연결을 검증.'
+WHERE dataset_nm = 'ORDA 북악산 주요지점'
+  AND data_ver = 'v1';
+
 CREATE TEMP TABLE seed_key_places (
     seed_key varchar(40) PRIMARY KEY,
     place_nm varchar(120) NOT NULL UNIQUE,
     place_type_cd varchar(20) NOT NULL,
     node_id bigint NOT NULL UNIQUE,
-    anchor_lon double precision NOT NULL,
-    anchor_lat double precision NOT NULL,
+    verify_status_cd varchar(20) NOT NULL,
+    expected_spot_id bigint NOT NULL UNIQUE,
     expected_distance_m double precision NOT NULL,
     distance_tolerance_m double precision NOT NULL DEFAULT 0.50,
     note text NOT NULL
@@ -63,51 +68,59 @@ CREATE TEMP TABLE seed_key_places (
 
 INSERT INTO seed_key_places (
     seed_key, place_nm, place_type_cd, node_id,
-    anchor_lon, anchor_lat, expected_distance_m, distance_tolerance_m, note
+    verify_status_cd, expected_spot_id, expected_distance_m, distance_tolerance_m, note
 )
 VALUES
-    ('CHANGUIMUN', '창의문(북소문) 방면', 'ENTRANCE', 935,
-     126.9665210, 37.5926116, 28.62, 0.50,
-     '창의문 공개 위치에서 북악산 node 935가 최단.'),
-    ('MALBAWI', '말바위(삼청공원·와룡공원 방면)', 'ENTRANCE', 1004,
-     126.9859803, 37.5934208, 1061.97, 0.50,
-     '말바위 공개 위치에서 현재 북악산 node 1004가 최단. 동쪽 공식 탐방로와 현재 2016 기반 네트워크 간격이 커 검토 필요.'),
-    ('CHEONGWADAE', '청와대 권역(칠궁·춘추관 뒤편) 방면', 'ENTRANCE', 1013,
-     126.9738851, 37.5853169, 938.27, 0.50,
-     '칠궁 공개 위치에서 node 1013이 최단이며 춘추관 공개 위치에서도 같은 node 1013이 최단. 신규 개방 탐방로가 현재 네트워크에 충분히 반영되지 않아 검토 필요.'),
-    ('CHEONGUNDAE_CENTER', '청운대 안내소 방면', 'ENTRANCE', 934,
-     126.9653390, 37.5917530, 105.51, 0.50,
-     '종로구 공공데이터의 청운대 안내소 앞 위치에서 node 934가 최단.'),
-    ('BAEGAKMARU', '북악산 정상(백악마루) 인근', 'SUMMIT', 973,
-     126.9728480, 37.5937036, 435.67, 0.50,
-     '백악마루 공개 위치에서 node 973이 최단. 현재 네트워크와 거리가 있어 인근으로 표기.'),
-    ('BAEGAK_GOKSEONG', '백악곡성 인근', 'VIEW', 990,
-     126.9765179, 37.5981365, 326.79, 0.50,
-     '백악곡성 조망점 공개 위치에서 node 990이 최단.'),
-    ('SUKJEONGMUN', '숙정문 인근', 'ETC', 1008,
-     126.9810911, 37.5955250, 708.85, 0.50,
-     '숙정문 공개 위치에서 node 1008이 최단. 현재 네트워크와 거리가 있어 인근으로 표기.');
+    ('N934', '청운대 안내소 방면', 'ENTRANCE', 934, 'UNVERIFIED', 1437, 0.00, 0.10,
+     '확정 node 934; 원천 spot 1437 기준 최근접 검증. 비일치 장소는 방면/인근 표기.'),
+    ('N935', '창의문(북소문) 방면', 'ENTRANCE', 935, 'UNVERIFIED', 1440, 0.00, 0.10,
+     '확정 node 935; 원천 spot 1440 기준 최근접 검증. 비일치 장소는 방면/인근 표기.'),
+    ('N973', '북악산 정상(백악마루) 인근', 'SUMMIT', 973, 'UNVERIFIED', 1481, 0.00, 0.10,
+     '확정 node 973; 원천 spot 1481 기준 최근접 검증. 비일치 장소는 방면/인근 표기.'),
+    ('N990', '백악곡성 인근', 'VIEW', 990, 'UNVERIFIED', 1495, 0.00, 0.10,
+     '확정 node 990; 원천 spot 1495 기준 최근접 검증. 비일치 장소는 방면/인근 표기.'),
+    ('N1004', '말바위(삼청공원·와룡공원 방면)', 'ENTRANCE', 1004, 'UNVERIFIED', 1501, 0.00, 0.10,
+     '확정 node 1004; 원천 spot 1501 기준 최근접 검증. 비일치 장소는 방면/인근 표기.'),
+    ('N1008', '숙정문 인근', 'ETC', 1008, 'UNVERIFIED', 1499, 0.00, 0.10,
+     '확정 node 1008; 원천 spot 1499 기준 최근접 검증. 비일치 장소는 방면/인근 표기.'),
+    ('N1013', '청와대 권역(칠궁·춘추관 뒤편) 방면', 'ENTRANCE', 1013, 'UNVERIFIED', 1457, 0.00, 0.10,
+     '확정 node 1013; 원천 spot 1457 기준 최근접 검증. 비일치 장소는 방면/인근 표기.'),
+    ('N970', '부암동구간 등산로 시작점', 'ENTRANCE', 970, 'UNVERIFIED', 1425, 0.00, 0.10,
+     '확정 node 970; 원천 spot 1425 기준 최근접 검증. 부암동구간 시종점.'),
+    ('N980', '신영동구간 등산로 시작점', 'ENTRANCE', 980, 'UNVERIFIED', 1423, 0.00, 0.10,
+     '확정 node 980; 원천 spot 1423 기준 최근접 검증. 신영동구간 시종점.'),
+    ('N986', '평창동구간 등산로 시작점 1', 'ENTRANCE', 986, 'UNVERIFIED', 1434, 0.00, 0.10,
+     '확정 node 986; 원천 spot 1434 기준 최근접 검증. 평창동구간 시종점.'),
+    ('N1009', '평창동구간 등산로 시작점 2', 'ENTRANCE', 1009, 'UNVERIFIED', 1463, 0.00, 0.10,
+     '확정 node 1009; 원천 spot 1463 기준 최근접 검증. 평창동구간 시종점.'),
+    ('N1003', '평창동구간 등산로 시작점 3', 'ENTRANCE', 1003, 'UNVERIFIED', 1485, 0.00, 0.10,
+     '확정 node 1003; 원천 spot 1485 기준 최근접 검증. 평창동구간 시종점.'),
+    ('N1012', '평창동구간 등산로 시작점 4', 'ENTRANCE', 1012, 'UNVERIFIED', 1494, 0.00, 0.10,
+     '확정 node 1012; 원천 spot 1494 기준 최근접 검증. 평창동구간 시종점.'),
+    ('N994', '정릉동구간 등산로 시작점 1', 'ENTRANCE', 994, 'UNVERIFIED', 1503, 0.00, 0.10,
+     '확정 node 994; 원천 spot 1503 기준 최근접 검증. 정릉동구간 시종점.'),
+    ('N1006', '정릉동구간 등산로 시작점 2', 'ENTRANCE', 1006, 'UNVERIFIED', 1504, 0.00, 0.10,
+     '확정 node 1006; 원천 spot 1504 기준 최근접 검증. 정릉동구간 시종점.');
 
--- 현재 DB에서도 고정 노드가 각 장소의 최단 노드인지, 활성 edge가 있는지 다시 계산한다.
+-- 현재 DB에서도 고정 노드가 원천 spot의 최단 노드인지, 활성 edge가 있는지 다시 계산한다.
 DO $$
 DECLARE
     invalid_names text;
 BEGIN
+    IF (SELECT COUNT(*) FROM seed_key_places) <> 15 THEN
+        RAISE EXCEPTION '북악산 Seed는 15개여야 합니다.';
+    END IF;
+
     WITH checked AS (
         SELECT seed.*,
-               node.mountain_id,
-               ST_Distance(
-                   node.geom,
-                   ST_Transform(ST_SetSRID(ST_MakePoint(seed.anchor_lon, seed.anchor_lat), 4326), 5179)
-               ) AS actual_distance_m,
+               node.mountain_id AS node_mountain_id,
+               spot.mountain_id AS spot_mountain_id,
+               ST_Distance(node.geom, spot.geom) AS actual_distance_m,
                (
                    SELECT nearest.node_id
                    FROM public.trail_node AS nearest
                    WHERE nearest.mountain_id = 4
-                   ORDER BY ST_Distance(
-                                nearest.geom,
-                                ST_Transform(ST_SetSRID(ST_MakePoint(seed.anchor_lon, seed.anchor_lat), 4326), 5179)
-                            ), nearest.node_id
+                   ORDER BY ST_Distance(nearest.geom, spot.geom), nearest.node_id
                    LIMIT 1
                ) AS nearest_node_id,
                (
@@ -119,6 +132,7 @@ BEGIN
                ) AS active_edge_count
         FROM seed_key_places AS seed
         LEFT JOIN public.trail_node AS node ON node.node_id = seed.node_id
+        LEFT JOIN public.trail_spot AS spot ON spot.spot_id = seed.expected_spot_id
     )
     SELECT string_agg(
                format('%s(node %s, nearest %s, distance %sm)',
@@ -127,32 +141,19 @@ BEGIN
            )
     INTO invalid_names
     FROM checked
-    WHERE mountain_id IS DISTINCT FROM 4::bigint
+    WHERE node_mountain_id IS DISTINCT FROM 4::bigint
+       OR spot_mountain_id IS DISTINCT FROM 4::bigint
        OR nearest_node_id IS DISTINCT FROM node_id
        OR abs(actual_distance_m - expected_distance_m) > distance_tolerance_m
        OR active_edge_count = 0;
 
     IF invalid_names IS NOT NULL THEN
-        RAISE EXCEPTION '북악산 최단 노드 검증 실패: %', invalid_names;
-    END IF;
-
-    -- 청와대 권역의 두 번째 기준점인 춘추관도 같은 대표 노드가 최단인지 확인한다.
-    IF (
-        SELECT node_id
-        FROM public.trail_node
-        WHERE mountain_id = 4
-        ORDER BY ST_Distance(
-                     geom,
-                     ST_Transform(ST_SetSRID(ST_MakePoint(126.9790573, 37.5840711), 4326), 5179)
-                 ), node_id
-        LIMIT 1
-    ) IS DISTINCT FROM 1013::bigint THEN
-        RAISE EXCEPTION '춘추관 뒤편 기준 최단 노드가 node 1013에서 변경되었습니다.';
+        RAISE EXCEPTION '북악산 최근접 노드/원천 지점 검증 실패: %', invalid_names;
     END IF;
 END
 $$;
 
--- 선택한 7개 노드는 모두 같은 활성 연결요소에 있어야 한다.
+-- 선택한 15개 노드는 모두 같은 활성 연결요소에 있어야 한다.
 DO $$
 DECLARE
     unreachable_names text;
@@ -196,7 +197,7 @@ BEGIN
       ON expected_node.node_id = seed.node_id AND expected_node.place_id = existing.place_id
     WHERE expected_node.node_id IS NULL
        OR existing.place_type_cd IS DISTINCT FROM seed.place_type_cd
-       OR existing.verify_status_cd IS DISTINCT FROM 'UNVERIFIED'::varchar
+       OR existing.verify_status_cd IS DISTINCT FROM seed.verify_status_cd
        OR existing.use_yn IS DISTINCT FROM 'Y'::bpchar
        OR ST_Distance(existing.geom, expected_node.geom) > 0.001;
 
@@ -231,7 +232,7 @@ SELECT
     seed.place_nm,
     seed.place_type_cd,
     node.geom,
-    'UNVERIFIED',
+    seed.verify_status_cd,
     'Y'
 FROM seed_key_places AS seed
 JOIN public.trail_node AS node ON node.node_id = seed.node_id
@@ -274,7 +275,7 @@ BEGIN
      AND place.mountain_id = 4
      AND place.place_nm = seed.place_nm;
 
-    IF place_count <> 7 OR linked_count <> 7 THEN
+    IF place_count <> 15 OR linked_count <> 15 THEN
         RAISE EXCEPTION '북악산 key_place 검증 실패: place %, node 연결 %', place_count, linked_count;
     END IF;
 END
