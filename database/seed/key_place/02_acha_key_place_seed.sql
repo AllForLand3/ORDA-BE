@@ -63,6 +63,21 @@ BEGIN
     ) <> 1 THEN
         RAISE EXCEPTION '주요지점 데이터셋이 정확히 1개여야 합니다.';
     END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.source_dataset
+        WHERE dataset_nm = 'ORDA 아차·용마산 주요지점'
+          AND data_ver = 'v1'
+          AND (
+              origin_cd IS DISTINCT FROM 'TEAM'
+              OR data_type_cd IS DISTINCT FROM 'PLACE'
+              OR provider_nm IS DISTINCT FROM 'ORDA'
+          )
+    ) THEN
+        RAISE EXCEPTION
+            '아차·용마산 v1 데이터셋의 출처 메타데이터가 Seed 계약과 다릅니다.';
+    END IF;
 END
 $$;
 
@@ -441,9 +456,6 @@ BEGIN
 END
 $$;
 
-COMMIT;
-
-
 -- 9. 등록 결과 조회
 SELECT
     m.mountain_nm,
@@ -461,12 +473,20 @@ SELECT
         7
     ) AS latitude
 FROM public.key_place k
+JOIN seed_key_places s
+    ON s.mountain_id = k.mountain_id
+   AND s.place_nm = k.place_nm
 JOIN public.mountain m
     ON m.mountain_id = k.mountain_id
 JOIN public.trail_node n
     ON n.place_id = k.place_id
-WHERE m.mountain_id = 3
+   AND n.node_id = s.node_id
+WHERE k.place_type_cd = s.place_type_cd
+  AND k.verify_status_cd = s.verify_status_cd
+  AND k.use_yn = 'Y'
 ORDER BY
     m.mountain_id,
     k.place_type_cd,
     k.place_nm;
+
+COMMIT;

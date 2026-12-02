@@ -80,7 +80,8 @@ BEGIN
     SELECT dataset_id
     INTO STRICT v_dataset_id
     FROM public.source_dataset
-    WHERE dataset_nm = 'ORDA 관악산 주요지점';
+    WHERE dataset_nm = 'ORDA 관악산 주요지점'
+      AND data_ver = 'v1';
 
     -- 해당 노드가 관악산에 존재하는지 확인
     IF EXISTS (
@@ -95,16 +96,35 @@ BEGIN
             '관악산에 존재하지 않는 node_id가 포함되어 있습니다.';
     END IF;
 
+    -- 모든 노드는 활성화된 통행 가능 간선에 연결되어 있어야 함
+    IF EXISTS (
+        SELECT 1
+        FROM seed_key_places s
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM public.trail_edge e
+            WHERE e.mountain_id = v_mountain_id
+              AND e.pass_yn = 'Y'
+              AND (e.source_node_id = s.node_id OR e.target_node_id = s.node_id)
+        )
+    ) THEN
+        RAISE EXCEPTION
+            '활성 통행 가능 간선에 연결되지 않은 관악산 node_id가 포함되어 있습니다.';
+    END IF;
+
     -- 기존 노드가 다른 주요지점에 연결되어 있는지 확인
     IF EXISTS (
         SELECT 1
         FROM seed_key_places s
         JOIN public.trail_node n
             ON n.node_id = s.node_id
-        JOIN public.key_place k
+        LEFT JOIN public.key_place k
             ON k.place_id = n.place_id
-        WHERE k.mountain_id <> v_mountain_id
-           OR k.place_nm <> s.place_nm
+        WHERE n.place_id IS NOT NULL
+          AND (k.place_id IS NULL
+           OR k.mountain_id IS DISTINCT FROM v_mountain_id
+           OR k.place_nm IS DISTINCT FROM s.place_nm
+           OR k.place_type_cd IS DISTINCT FROM s.place_type_cd)
     ) THEN
         RAISE EXCEPTION
             '이미 다른 주요지점에 연결된 노드가 있습니다.';
@@ -138,6 +158,28 @@ BEGIN
         RAISE EXCEPTION
             '동일한 이름의 주요지점이 중복 등록되어 있습니다.';
     END IF;
+
+    -- 같은 이름의 기존 지점은 Seed 계약과 완전히 같을 때만 재사용
+    IF EXISTS (
+        SELECT 1
+        FROM seed_key_places s
+        JOIN public.trail_node n
+            ON n.node_id = s.node_id
+           AND n.mountain_id = v_mountain_id
+        JOIN public.key_place k
+            ON k.mountain_id = v_mountain_id
+           AND k.place_nm = s.place_nm
+        WHERE k.dataset_id IS DISTINCT FROM v_dataset_id
+           OR k.place_type_cd IS DISTINCT FROM s.place_type_cd
+           OR k.verify_status_cd IS DISTINCT FROM 'UNVERIFIED'
+           OR k.use_yn IS DISTINCT FROM 'Y'
+           OR k.geom IS NULL
+           OR ST_IsEmpty(k.geom)
+           OR NOT ST_Equals(k.geom, n.geom)
+    ) THEN
+        RAISE EXCEPTION
+            '기존 관악산 주요지점의 데이터셋, 유형, 검수 상태, 활성 상태 또는 좌표가 Seed와 다릅니다.';
+    END IF;
 END
 $$;
 
@@ -170,6 +212,7 @@ JOIN public.mountain m
     ON m.mountain_id = n.mountain_id
 JOIN public.source_dataset d
     ON d.dataset_nm = 'ORDA 관악산 주요지점'
+   AND d.data_ver = 'v1'
 WHERE m.mountain_nm = '관악산'
   AND NOT EXISTS (
       SELECT 1
@@ -201,7 +244,16 @@ WHERE n.node_id = s.node_id
 -- =====================================================
 
 DO $$
+DECLARE
+    v_dataset_id BIGINT;
+    v_selected_count INTEGER;
 BEGIN
+    SELECT dataset_id
+    INTO STRICT v_dataset_id
+    FROM public.source_dataset
+    WHERE dataset_nm = 'ORDA 관악산 주요지점'
+      AND data_ver = 'v1';
+
     IF EXISTS (
         SELECT 1
         FROM seed_key_places s
@@ -215,10 +267,35 @@ BEGIN
            OR k.place_nm IS DISTINCT FROM s.place_nm
            OR k.place_type_cd IS DISTINCT FROM s.place_type_cd
            OR m.mountain_nm IS DISTINCT FROM '관악산'
+           OR k.dataset_id IS DISTINCT FROM v_dataset_id
+           OR k.verify_status_cd IS DISTINCT FROM 'UNVERIFIED'
+           OR k.use_yn IS DISTINCT FROM 'Y'
+           OR k.geom IS NULL
+           OR ST_IsEmpty(k.geom)
            OR NOT ST_Equals(k.geom, n.geom)
+           OR NOT EXISTS (
+               SELECT 1
+               FROM public.trail_edge e
+               WHERE e.mountain_id = n.mountain_id
+                 AND e.pass_yn = 'Y'
+                 AND (e.source_node_id = n.node_id OR e.target_node_id = n.node_id)
+           )
     ) THEN
         RAISE EXCEPTION
             '관악산 주요지점 Seed 검증에 실패했습니다.';
+    END IF;
+
+    SELECT COUNT(*)
+    INTO v_selected_count
+    FROM seed_key_places s
+    JOIN public.trail_node n
+        ON n.node_id = s.node_id
+    JOIN public.key_place k
+        ON k.place_id = n.place_id;
+
+    IF v_selected_count <> 10 THEN
+        RAISE EXCEPTION
+            '관악산 주요지점 Seed 개수 검증에 실패했습니다: % (기대 10)', v_selected_count;
     END IF;
 END
 $$;
