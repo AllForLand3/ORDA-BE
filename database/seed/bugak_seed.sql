@@ -33,7 +33,7 @@ INSERT INTO public.mountain (
 ) VALUES (
     '북악산', '111100101', NULL, 'Y',
     '서울특별시', '종로구·성북구',
-    '서울특별시 북악산', 342.00,
+    '서울특별시 종로구 · 서울특별시 성북구', 342.00,
     ST_Transform(ST_SetSRID(ST_MakePoint(126.97253399, 37.60177137), 4326), 5179)
 );
 
