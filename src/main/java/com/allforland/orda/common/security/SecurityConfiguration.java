@@ -151,6 +151,7 @@ public class SecurityConfiguration {
                 List.of("Authorization", "Content-Type", "If-Match", "Accept"));
         configuration.setExposedHeaders(
                 List.of("ETag", "Location", "X-Trace-Id", "WWW-Authenticate"));
+        configuration.addExposedHeader(HttpHeaders.CONTENT_DISPOSITION);
         configuration.setAllowCredentials(false);
         configuration.setMaxAge(600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
