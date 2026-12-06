@@ -5,3 +5,10 @@ spring:
     url: jdbc:postgresql://127.0.0.1:15432/REPLACE_WITH_DB_NAME
     username: REPLACE_WITH_DB_USERNAME
     password: "REPLACE_WITH_DB_PASSWORD"
+
+# Match the DEM and sampling interval used by the frontend against this database.
+# Verified IDs: local orda_local = 1; EC2 gwanak_dev = 3. Verify other databases separately.
+orda:
+  course:
+    analysis-dem-id: REPLACE_WITH_DB_DEM_ID
+    analysis-sample-interval-m: 25

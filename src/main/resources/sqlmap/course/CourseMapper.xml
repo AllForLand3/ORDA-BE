@@ -114,6 +114,7 @@
       <arg column="length_m" javaType="java.math.BigDecimal"/>
       <arg column="row_version" javaType="java.lang.String"/>
       <arg column="geometry_valid" javaType="java.lang.Boolean"/>
+      <arg column="ascent_m" javaType="java.math.BigDecimal"/>
     </constructor>
   </resultMap>
 
@@ -121,7 +122,7 @@
     SELECT EXISTS(SELECT 1 FROM mountain WHERE mountain_id = #{mountainId} AND use_yn = 'Y')
   </select>
 
-  <select id="findCourse" resultMap="courseResult">
+  <select id="findCourse" resultMap="courseResult" useCache="false" flushCache="true">
     SELECT c.course_id, c.mountain_id, c.course_nm, c.memo, c.create_type_cd, c.rev_no,
            CASE WHEN ST_SRID(c.geom) = 5179 AND GeometryType(c.geom) = 'LINESTRING'
                      AND ST_NDims(c.geom) = 2 AND NOT ST_IsEmpty(c.geom) AND ST_IsValid(c.geom)
@@ -129,8 +130,15 @@
            c.length_m, c.xmin::text AS row_version,
            COALESCE(ST_SRID(c.geom) = 5179 AND GeometryType(c.geom) = 'LINESTRING'
                     AND ST_NDims(c.geom) = 2 AND NOT ST_IsEmpty(c.geom)
-                    AND ST_IsValid(c.geom), false) AS geometry_valid
+                    AND ST_IsValid(c.geom), false) AS geometry_valid,
+           a.ascent_m
     FROM course c
+    LEFT JOIN terrain_analysis a
+      ON a.course_id = c.course_id AND a.rev_no = c.rev_no
+      AND a.dem_id = #{analysisDemId}
+      AND a.sample_itv_m = #{analysisSampleIntervalM}
+      AND a.status_cd = 'DONE'
+      AND a.missing_cnt = 0 AND a.sample_cnt >= 2 AND a.ascent_m >= 0
     WHERE c.course_id = #{courseId} AND c.owner_user_id = #{ownerUserId} AND c.del_yn = 'N'
     <if test="lock">FOR UPDATE OF c</if>
   </select>

@@ -3,6 +3,7 @@ package com.allforland.orda.domain.route.service;
 import com.allforland.orda.common.error.BusinessException;
 import com.allforland.orda.common.error.ErrorCode;
 import com.allforland.orda.common.geo.LineStringGeometry;
+import com.allforland.orda.common.walking.EstimatedCaloriesCalculator;
 import com.allforland.orda.common.walking.EstimatedStepsCalculator;
 import com.allforland.orda.domain.auth.service.AuthService;
 import com.allforland.orda.domain.route.dto.RouteCandidateResponse;
@@ -42,6 +43,7 @@ public class RouteService {
     private final AuthService authService;
     private final ObjectMapper objectMapper;
     private final EstimatedStepsCalculator estimatedStepsCalculator;
+    private final EstimatedCaloriesCalculator estimatedCaloriesCalculator;
     private final double snapMaxDistanceM;
     private final double slopePenalty;
 
@@ -50,6 +52,7 @@ public class RouteService {
             AuthService authService,
             ObjectMapper objectMapper,
             EstimatedStepsCalculator estimatedStepsCalculator,
+            EstimatedCaloriesCalculator estimatedCaloriesCalculator,
             @Value("${orda.route.snap-max-distance-m:300}") double snapMaxDistanceM,
             @Value("${orda.route.slope-penalty:10}") double slopePenalty) {
         if (!Double.isFinite(snapMaxDistanceM) || snapMaxDistanceM <= 0) {
@@ -62,6 +65,7 @@ public class RouteService {
         this.authService = authService;
         this.objectMapper = objectMapper;
         this.estimatedStepsCalculator = estimatedStepsCalculator;
+        this.estimatedCaloriesCalculator = estimatedCaloriesCalculator;
         this.snapMaxDistanceM = snapMaxDistanceM;
         this.slopePenalty = slopePenalty;
     }
@@ -213,6 +217,9 @@ public class RouteService {
                 path.descentM(),
                 estimatedStepsCalculator.calculate(path.lengthM()),
                 estimatedStepsCalculator.stepLengthM(),
+                estimatedCaloriesCalculator.calculate(path.estTimeMin()),
+                estimatedCaloriesCalculator.weightKg(),
+                estimatedCaloriesCalculator.met(),
                 found.edgeIds(),
                 found.geometry());
     }

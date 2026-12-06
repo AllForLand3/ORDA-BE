@@ -20,4 +20,5 @@ public class CourseRow {
     private final BigDecimal lengthM;
     private final String rowVersion;
     private final Boolean geometryValid;
+    private final BigDecimal ascentM;
 }

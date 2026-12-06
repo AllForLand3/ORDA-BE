@@ -35,6 +35,9 @@ orda:
     calorie-met: ${ORDA_WALKING_CALORIE_MET:6.0}
   analysis:
     result-time-zone: ${ORDA_ANALYSIS_RESULT_TIME_ZONE}
+  course:
+    analysis-dem-id: ${ORDA_COURSE_ANALYSIS_DEM_ID}
+    analysis-sample-interval-m: ${ORDA_COURSE_ANALYSIS_SAMPLE_INTERVAL_M}
   dem:
     base-directory: ${ORDA_DEM_BASE_DIRECTORY:}
   trail-edge-elevation-backfill:
