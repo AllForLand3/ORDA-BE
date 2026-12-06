@@ -28,9 +28,17 @@ Spotless, Checkstyle, Java 컴파일과 WAR 패키징을 실행합니다.
 1. `application-local.yml.example`을 사용자 홈의 `.orda/application-local.yml`로 복사해 실제 DB 접속 정보를 입력합니다.
    Windows 예: `C:\Users\사용자명\.orda\application-local.yml`.
    `REPLACE_WITH_DB_NAME`, `REPLACE_WITH_DB_USERNAME`, `REPLACE_WITH_DB_PASSWORD`를 팀 내부에서 공유받은 값으로 바꿉니다.
-   저장소의 `src/main/resources/application-local.yml`은 외부 파일을 읽는 공개 설정이며 비밀번호를 넣지 않습니다.
+   `REPLACE_WITH_DB_DEM_ID`도 대상 DB에서 확인한 값으로 바꾸고 FE와 샘플 간격을 맞춥니다.
+   저장소의 `src/main/resources/application-local.yml`에는 비밀번호를 넣지 않습니다. 개인 파일은 자동으로 읽히지 않으므로 아래 VM 옵션으로 위치를 지정합니다.
 2. SSH 터널을 별도 터미널에서 실행합니다.
-3. IntelliJ Tomcat 실행 설정의 VM options에 `-Dspring.profiles.active=local`을 지정합니다.
+3. IntelliJ Tomcat 실행 설정의 VM options에 다음 두 옵션을 지정합니다. 파일 경로는 본인 PC의 실제 절대 경로로 바꿉니다.
+
+   ```text
+   -Dspring.profiles.active=local
+   -Dspring.config.additional-location=file:C:/Users/사용자명/.orda/application-local.yml
+   ```
+
+   경로에 공백이 있으면 전체 옵션을 큰따옴표로 감쌉니다. macOS/Linux에서는 `file:/Users/사용자명/.orda/application-local.yml` 등 실제 절대 경로를 사용합니다.
 4. 외부 Tomcat **8.5.95**, JDK 17을 선택하고 `target/orda-api.war`를 배포합니다.
 5. FE와 함께 개발할 때 Deployment의 **Application context를 `/`**로 지정합니다.
 
@@ -67,7 +75,8 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.orda\start-db-tunnel
 ```
 
 `SPRING_DATASOURCE_*` 환경 변수는 파일보다 우선하므로 로컬 파일과 중복 설정하지 않습니다.
-기존 설정과 달리 이제 **local 프로필을 명시해야 개인 파일을 읽습니다.**
+**local 프로필만으로 개인 파일을 읽지는 않습니다.** 개인 파일 방식은 `spring.config.additional-location`도 지정해야 합니다.
+필요한 DB·인증·시간대·코스 분석 설정을 실행 환경변수로 모두 제공한다면 개인 파일과 해당 파일 위치 옵션은 필요하지 않습니다.
 
 ## FE 연동과 API 문서
 
@@ -105,6 +114,10 @@ FE의 `/api → localhost:8080` 프록시는 그대로 사용합니다. `webapps
 - `ORDA_AUTH_JWT_SECRET_BASE64`: 최소 32바이트 암호학적 난수의 Base64. 기본값 없음, 부적합하면 기동 실패
 - `ORDA_AUTH_JWT_ACCESS_TOKEN_SECONDS`: 기본 3600초(1시간), 허용 1~3600초
 - `ORDA_AUTH_CORS_ALLOWED_ORIGINS`: 다른 출처에서 직접 호출할 FE Origin. 로컬 예시 `http://localhost:5173`, 여러 개는 쉼표로 구분. 기본 빈 값이며 `*`는 허용하지 않음
+- `ORDA_WALKING_CALORIE_WEIGHT_KG`: 칼로리 기준 체중(kg), 기본 70. 양수만 허용
+- `ORDA_WALKING_CALORIE_MET`: 칼로리 활동 강도, 기본 6.0. 양수만 허용
+- `ORDA_COURSE_ANALYSIS_DEM_ID`: 필수. 코스 시간·칼로리에 사용할 대상 DB의 DEM ID, 양의 정수
+- `ORDA_COURSE_ANALYSIS_SAMPLE_INTERVAL_M`: 필수. 해당 분석의 샘플 간격(m), 5~100, 유효 소수점 한 자리 이하. FE 분석 요청과 동일하게 설정
 
 운영에는 개인 홈의 `.orda` 파일이 필요하지 않습니다. API 문서 노출은 기본 비활성화입니다.
 운영 프록시의 `/api` 전달 경로는 실제 Tomcat 컨텍스트와 맞춰야 합니다.
@@ -115,6 +128,43 @@ JWT 키 생성 방법은 [.env.example](.env.example)의 주석을 참고하세�
 애플리케이션 연결에서 실제로 저장한 시각의 기준과 일치하는지 확인하세요. 한국 시간으로 저장했다면 `Asia/Seoul`,
 UTC로 저장했다면 `UTC`를 지정합니다. 이 설정은 기존 완료 시각을 해석해 UTC로 반환하며 DB 저장값을 변경하지 않습니다.
 서로 다른 시간대 기준으로 저장된 데이터가 섞여 있다면 하나의 설정으로 정확히 변환할 수 없으므로 별도 정리가 필요합니다.
+
+## 예상 소모 칼로리와 코스 분석 설정
+
+경로 탐색 후보와 코스 상세(생성·수정 응답 포함)는 `estimatedCaloriesKcal`, `calorieWeightKg`,
+`calorieMet`을 제공한다. 코스 상세에는 `estTimeMin`도 포함한다. 목록에는 추가하지 않는다.
+기본 기준은 70kg·6.0 MET이며, 60분이면 441kcal다. 개인별 측정값이 아닌 총 예상 소모량이다.
+공식 근거·반올림·결측 규칙과 응답 예시는 [칼로리 API 계약](docs/api-convention.md#예상-소모-칼로리-응답)에 있다.
+
+코스는 현재 버전의 지정 DEM·간격에 해당하는 완료된 고도 분석이 있어야 계산한다.
+분석이 없거나 결측이 있으면 시간·칼로리는 null이고, 상세 조회가 분석을 자동 실행하지 않는다.
+경로 변경 후에는 이전 버전 분석을 사용하지 않는다. 분석 완료 후 최신 상세와 ETag를 다시 조회한다.
+
+DEM ID는 대상 DB에서 확인한다. 아래는 읽기 전용 조회다.
+
+```sql
+SELECT dem_id, dem_nm, prep_status_cd, use_yn
+FROM public.dem_asset
+ORDER BY dem_id;
+```
+
+확인된 개발 환경은 로컬 `orda_local`의 DEM 1, EC2 개발 `gwanak_dev`의 활성 DEM 3이다.
+운영 DB는 별도로 확인한다. FE 분석 요청의 DEM·간격도 같은 환경의 BE 설정과 맞춘다.
+아래는 EC2 개발 DB에서 25m 분석을 사용할 때의 예이며 모든 환경의 기본값이 아니다.
+
+```dotenv
+ORDA_COURSE_ANALYSIS_DEM_ID=3
+ORDA_COURSE_ANALYSIS_SAMPLE_INTERVAL_M=25
+```
+
+IDE/Tomcat은 실행 환경변수 또는 개인용 `.orda/application-local.yml`의 `orda.course` 설정을 사용한다.
+개인 파일 방식은 위의 [로컬 DB와 Tomcat 실행](#로컬-db와-tomcat-실행)에 따라 local 프로필과
+`spring.config.additional-location` VM 옵션을 함께 지정해야 한다. 파일 형식은 `application-local.yml.example`을 참고한다.
+Compose는 실제 `.env`에 값을 넣고,
+자동 배포는 `EC2_ENV_FILE`에 포함한다. 분석 조건에 기본값이 없으므로 설정하지 않으면 기동할 수 없다.
+서버 인스턴스 간 체중·MET·분석 조건을 통일한다. 새 응답 필드와 분석 완료·설정 변경은
+ETag에 영향을 주므로 이전 ETag를 사용한 수정·삭제가 412가 될 수 있다.
+FE는 입력을 보존하고 재조회 후 사용자 확인을 거쳐 재요청하며 자동 재시도하지 않는다.
 
 ## Docker로 EC2에서 수동 실행
 
@@ -175,6 +225,8 @@ ORDA_ANALYSIS_RESULT_TIME_ZONE=<DB 완료 시각의 실제 저장 기준 시간�
 ORDA_AUTH_JWT_SECRET_BASE64=<외부에서 안전하게 생성한 난수 키의 Base64>
 ORDA_AUTH_JWT_ACCESS_TOKEN_SECONDS=3600
 ORDA_AUTH_CORS_ALLOWED_ORIGINS=http://localhost:5173
+ORDA_COURSE_ANALYSIS_DEM_ID=<대상 DB에서 확인한 DEM ID>
+ORDA_COURSE_ANALYSIS_SAMPLE_INTERVAL_M=<FE 분석 요청과 같은 샘플 간격(m)>
 ```
 
 CD는 DB 컨테이너를 생성하거나 외부에 DB 포트를 공개하지 않습니다. 새 애플리케이션 이미지를 빌드한 후 기존 `orda-api` 컨테이너만 갱신하며, 애플리케이션 시작 과정에서 Flyway가 미적용 migration을 실행합니다.

@@ -30,6 +30,9 @@ import lombok.experimental.Accessors;
     "descentM",
     "estimatedSteps",
     "stepLengthM",
+    "estimatedCaloriesKcal",
+    "calorieWeightKg",
+    "calorieMet",
     "edgeIds",
     "geometry"
 })
@@ -50,6 +53,12 @@ public class RouteCandidateResponse {
 
     private final Long estimatedSteps;
     private final BigDecimal stepLengthM;
+
+    /** estTimeMin 기준 총 에너지 소모량(kcal). 시간이 없으면 null이다. */
+    private final Long estimatedCaloriesKcal;
+
+    private final BigDecimal calorieWeightKg;
+    private final BigDecimal calorieMet;
 
     private final List<String> edgeIds;
     private final LineStringGeometry geometry;
