@@ -21,6 +21,7 @@ import lombok.experimental.Accessors;
         setterVisibility = JsonAutoDetect.Visibility.NONE)
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @JsonPropertyOrder({
+    "candidateId",
     "rank",
     "priorityCondition",
     "lengthM",
@@ -31,6 +32,9 @@ import lombok.experimental.Accessors;
     "geometry"
 })
 public class RouteCandidateResponse {
+    /** 저장된 후보 ID(route_candidate.cand_id). 코스 저장, 지형 분석에서 후보를 가리킨다. */
+    private final String candidateId;
+
     private final int rank;
     private final String priorityCondition;
     private final BigDecimal lengthM;

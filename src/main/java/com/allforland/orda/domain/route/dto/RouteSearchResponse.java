@@ -18,8 +18,11 @@ import lombok.experimental.Accessors;
         isGetterVisibility = JsonAutoDetect.Visibility.NONE,
         setterVisibility = JsonAutoDetect.Visibility.NONE)
 @JsonInclude(JsonInclude.Include.ALWAYS)
-@JsonPropertyOrder({"mountainId", "startNodeId", "endNodeId", "candidates"})
+@JsonPropertyOrder({"runId", "mountainId", "startNodeId", "endNodeId", "candidates"})
 public class RouteSearchResponse {
+    /** 저장된 탐색 ID(routing_run.run_id). */
+    private final String runId;
+
     private final String mountainId;
     private final String startNodeId;
     private final String endNodeId;
