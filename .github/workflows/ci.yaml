@@ -149,8 +149,10 @@ jobs:
 
       - name: Validate Docker Compose configuration
         env:
-          # 구성 검사 전용 값이며 운영 DB의 저장 시간대는 배포 환경에서 지정한다.
+          # 구성 검사 전용 값이며 실제 시간대·분석 조건은 배포 환경에서 지정한다.
           ORDA_ANALYSIS_RESULT_TIME_ZONE: UTC
+          ORDA_COURSE_ANALYSIS_DEM_ID: "1"
+          ORDA_COURSE_ANALYSIS_SAMPLE_INTERVAL_M: "25"
         run: docker compose --env-file .env.example config --quiet
 
       - name: Build Docker image
