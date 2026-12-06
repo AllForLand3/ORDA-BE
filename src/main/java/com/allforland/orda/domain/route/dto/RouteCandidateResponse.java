@@ -20,12 +20,23 @@ import lombok.experimental.Accessors;
         isGetterVisibility = JsonAutoDetect.Visibility.NONE,
         setterVisibility = JsonAutoDetect.Visibility.NONE)
 @JsonInclude(JsonInclude.Include.ALWAYS)
-@JsonPropertyOrder({"rank", "priorityCondition", "lengthM", "estTimeMin", "edgeIds", "geometry"})
+@JsonPropertyOrder({
+    "rank",
+    "priorityCondition",
+    "lengthM",
+    "estTimeMin",
+    "estimatedSteps",
+    "stepLengthM",
+    "edgeIds",
+    "geometry"
+})
 public class RouteCandidateResponse {
     private final int rank;
     private final String priorityCondition;
     private final BigDecimal lengthM;
     private final BigDecimal estTimeMin;
+    private final Long estimatedSteps;
+    private final BigDecimal stepLengthM;
     private final List<String> edgeIds;
     private final LineStringGeometry geometry;
 }

@@ -28,7 +28,9 @@ import lombok.experimental.Accessors;
     "createType",
     "revNo",
     "geometry",
-    "lengthM"
+    "lengthM",
+    "estimatedSteps",
+    "stepLengthM"
 })
 public class CourseDetailResponse {
     private final String courseId;
@@ -39,5 +41,7 @@ public class CourseDetailResponse {
     private final int revNo;
     private final LineStringGeometry geometry;
     private final BigDecimal lengthM;
+    private final Long estimatedSteps;
+    private final BigDecimal stepLengthM;
     @JsonIgnore private final String rowVersion;
 }
