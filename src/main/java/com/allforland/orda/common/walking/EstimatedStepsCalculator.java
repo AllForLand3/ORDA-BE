@@ -9,6 +9,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class EstimatedStepsCalculator {
 
+    // trail_edge.length_m NUMERIC(9, 1)과 경로 edge_count의 Integer 범위로 산정한다.
+    private static final BigDecimal MAXIMUM_SUPPORTED_DISTANCE_M =
+            new BigDecimal("99999999.9").multiply(BigDecimal.valueOf(Integer.MAX_VALUE));
+    private static final BigDecimal MAXIMUM_STEPS = BigDecimal.valueOf(Long.MAX_VALUE);
+
     private final BigDecimal stepLengthM;
 
     public EstimatedStepsCalculator(
@@ -16,6 +21,13 @@ public class EstimatedStepsCalculator {
         if (stepLengthM == null || stepLengthM.signum() <= 0) {
             throw new IllegalArgumentException(
                     "orda.walking.step-length-m must be greater than zero");
+        }
+
+        BigDecimal maximumSteps =
+                MAXIMUM_SUPPORTED_DISTANCE_M.divide(stepLengthM, 0, RoundingMode.HALF_UP);
+        if (maximumSteps.compareTo(MAXIMUM_STEPS) > 0) {
+            throw new IllegalArgumentException(
+                    "orda.walking.step-length-m is too small for the supported distance range");
         }
 
         this.stepLengthM = stepLengthM;
@@ -29,6 +41,10 @@ public class EstimatedStepsCalculator {
 
         if (distanceM.signum() < 0) {
             throw new IllegalArgumentException("distanceM must not be negative");
+        }
+
+        if (distanceM.compareTo(MAXIMUM_SUPPORTED_DISTANCE_M) > 0) {
+            throw new IllegalArgumentException("distanceM exceeds the supported distance range");
         }
 
         return distanceM.divide(stepLengthM, 0, RoundingMode.HALF_UP).longValueExact();
