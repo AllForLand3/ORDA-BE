@@ -47,10 +47,13 @@ public class CourseDetailResponse {
     private final BigDecimal lengthM;
     private final Long estimatedSteps;
     private final BigDecimal stepLengthM;
+
     /** 현재 버전의 지정된 DEM·간격 분석이 없거나 결측이 있으면 null이다. */
     private final BigDecimal estTimeMin;
+
     /** 예상 시간 기준 총 에너지 소모량(kcal). 시간이 없으면 null이다. */
     private final Long estimatedCaloriesKcal;
+
     private final BigDecimal calorieWeightKg;
     private final BigDecimal calorieMet;
     @JsonIgnore private final String rowVersion;

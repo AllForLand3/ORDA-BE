@@ -24,7 +24,8 @@ public class EstimatedCaloriesCalculator {
                     "orda.walking.calorie-weight-kg must be greater than zero");
         }
         if (met == null || met.signum() <= 0) {
-            throw new IllegalArgumentException("orda.walking.calorie-met must be greater than zero");
+            throw new IllegalArgumentException(
+                    "orda.walking.calorie-met must be greater than zero");
         }
 
         this.weightKg = weightKg;

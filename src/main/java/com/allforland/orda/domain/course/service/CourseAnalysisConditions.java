@@ -19,7 +19,8 @@ public class CourseAnalysisConditions {
             throw new IllegalArgumentException("orda.course.analysis-dem-id must be positive");
         }
         if (sampleIntervalM == null) {
-            throw new IllegalArgumentException("orda.course.analysis-sample-interval-m is required");
+            throw new IllegalArgumentException(
+                    "orda.course.analysis-sample-interval-m is required");
         }
         this.demId = demId;
         this.sampleIntervalM = distanceGenerator.normalizeInterval(sampleIntervalM);
