@@ -28,9 +28,17 @@ Spotless, Checkstyle, Java 컴파일과 WAR 패키징을 실행합니다.
 1. `application-local.yml.example`을 사용자 홈의 `.orda/application-local.yml`로 복사해 실제 DB 접속 정보를 입력합니다.
    Windows 예: `C:\Users\사용자명\.orda\application-local.yml`.
    `REPLACE_WITH_DB_NAME`, `REPLACE_WITH_DB_USERNAME`, `REPLACE_WITH_DB_PASSWORD`를 팀 내부에서 공유받은 값으로 바꿉니다.
-   저장소의 `src/main/resources/application-local.yml`은 외부 파일을 읽는 공개 설정이며 비밀번호를 넣지 않습니다.
+   `REPLACE_WITH_DB_DEM_ID`도 대상 DB에서 확인한 값으로 바꾸고 FE와 샘플 간격을 맞춥니다.
+   저장소의 `src/main/resources/application-local.yml`에는 비밀번호를 넣지 않습니다. 개인 파일은 자동으로 읽히지 않으므로 아래 VM 옵션으로 위치를 지정합니다.
 2. SSH 터널을 별도 터미널에서 실행합니다.
-3. IntelliJ Tomcat 실행 설정의 VM options에 `-Dspring.profiles.active=local`을 지정합니다.
+3. IntelliJ Tomcat 실행 설정의 VM options에 다음 두 옵션을 지정합니다. 파일 경로는 본인 PC의 실제 절대 경로로 바꿉니다.
+
+   ```text
+   -Dspring.profiles.active=local
+   -Dspring.config.additional-location=file:C:/Users/사용자명/.orda/application-local.yml
+   ```
+
+   경로에 공백이 있으면 전체 옵션을 큰따옴표로 감쌉니다. macOS/Linux에서는 `file:/Users/사용자명/.orda/application-local.yml` 등 실제 절대 경로를 사용합니다.
 4. 외부 Tomcat **8.5.95**, JDK 17을 선택하고 `target/orda-api.war`를 배포합니다.
 5. FE와 함께 개발할 때 Deployment의 **Application context를 `/`**로 지정합니다.
 
@@ -67,7 +75,8 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.orda\start-db-tunnel
 ```
 
 `SPRING_DATASOURCE_*` 환경 변수는 파일보다 우선하므로 로컬 파일과 중복 설정하지 않습니다.
-기존 설정과 달리 이제 **local 프로필을 명시해야 개인 파일을 읽습니다.**
+**local 프로필만으로 개인 파일을 읽지는 않습니다.** 개인 파일 방식은 `spring.config.additional-location`도 지정해야 합니다.
+필요한 DB·인증·시간대·코스 분석 설정을 실행 환경변수로 모두 제공한다면 개인 파일과 해당 파일 위치 옵션은 필요하지 않습니다.
 
 ## FE 연동과 API 문서
 
@@ -149,7 +158,9 @@ ORDA_COURSE_ANALYSIS_SAMPLE_INTERVAL_M=25
 ```
 
 IDE/Tomcat은 실행 환경변수 또는 개인용 `.orda/application-local.yml`의 `orda.course` 설정을 사용한다.
-형식은 `application-local.yml.example`을 참고한다. Compose는 실제 `.env`에 값을 넣고,
+개인 파일 방식은 위의 [로컬 DB와 Tomcat 실행](#로컬-db와-tomcat-실행)에 따라 local 프로필과
+`spring.config.additional-location` VM 옵션을 함께 지정해야 한다. 파일 형식은 `application-local.yml.example`을 참고한다.
+Compose는 실제 `.env`에 값을 넣고,
 자동 배포는 `EC2_ENV_FILE`에 포함한다. 분석 조건에 기본값이 없으므로 설정하지 않으면 기동할 수 없다.
 서버 인스턴스 간 체중·MET·분석 조건을 통일한다. 새 응답 필드와 분석 완료·설정 변경은
 ETag에 영향을 주므로 이전 ETag를 사용한 수정·삭제가 412가 될 수 있다.

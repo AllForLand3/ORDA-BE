@@ -1,4 +1,9 @@
 # Copy to your user home directory: .orda/application-local.yml
+# This file is not loaded automatically. Set both Tomcat VM options:
+# -Dspring.profiles.active=local
+# -Dspring.config.additional-location=file:C:/Users/YOUR_USER/.orda/application-local.yml
+# Replace the path with the actual absolute path. Quote the entire option if it contains spaces.
+# On macOS/Linux, use an absolute file URL such as file:/Users/YOUR_USER/.orda/application-local.yml.
 # Open the SSH tunnel before starting Tomcat.
 spring:
   datasource:
