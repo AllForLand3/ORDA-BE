@@ -29,6 +29,8 @@ springdoc:
   swagger-ui:
     enabled: false
 orda:
+  walking:
+    step-length-m: ${ORDA_WALKING_STEP_LENGTH_M:0.68}
   analysis:
     result-time-zone: ${ORDA_ANALYSIS_RESULT_TIME_ZONE}
   dem:

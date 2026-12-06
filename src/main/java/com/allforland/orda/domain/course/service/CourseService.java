@@ -4,6 +4,7 @@ import com.allforland.orda.common.dto.PageResponse;
 import com.allforland.orda.common.error.BusinessException;
 import com.allforland.orda.common.error.ErrorCode;
 import com.allforland.orda.common.geo.LineStringGeometry;
+import com.allforland.orda.common.walking.EstimatedStepsCalculator;
 import com.allforland.orda.domain.auth.service.AuthService;
 import com.allforland.orda.domain.course.dto.CourseCreateRequest;
 import com.allforland.orda.domain.course.dto.CourseDetailResponse;
@@ -34,6 +35,7 @@ public class CourseService {
     private final AuthService authService;
     private final ObjectMapper objectMapper;
     private final CourseEditTagService editTags;
+    private final EstimatedStepsCalculator estimatedStepsCalculator;
 
     /** 전체 개수와 최대 9개의 코스·주변 집계를 동일 스냅샷에서 조회한다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -360,6 +362,7 @@ public class CourseService {
                 || course.rowVersion().isBlank()) {
             throw stateUnavailable();
         }
+
         LineStringGeometry geometry;
         try {
             geometry = objectMapper.readValue(course.geometryJson(), LineStringGeometry.class);
@@ -367,6 +370,7 @@ public class CourseService {
         } catch (JsonProcessingException | BusinessException exception) {
             throw stateUnavailable();
         }
+
         return new CourseDetailResponse(
                 Long.toString(course.courseId()),
                 Long.toString(course.mountainId()),
@@ -376,6 +380,8 @@ public class CourseService {
                 course.revNo(),
                 geometry,
                 course.lengthM(),
+                estimatedStepsCalculator.calculate(course.lengthM()),
+                estimatedStepsCalculator.stepLengthM(),
                 course.rowVersion());
     }
 

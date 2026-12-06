@@ -28,6 +28,8 @@ import lombok.experimental.Accessors;
     "estTimeMin",
     "ascentM",
     "descentM",
+    "estimatedSteps",
+    "stepLengthM",
     "edgeIds",
     "geometry"
 })
@@ -45,6 +47,9 @@ public class RouteCandidateResponse {
 
     /** 실제 진행 방향 기준 누적 내리막(m, DEM 기준). 고도 값이 없는 구간이 하나라도 있으면 null이다. */
     private final BigDecimal descentM;
+
+    private final Long estimatedSteps;
+    private final BigDecimal stepLengthM;
 
     private final List<String> edgeIds;
     private final LineStringGeometry geometry;

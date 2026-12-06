@@ -3,6 +3,7 @@ package com.allforland.orda.domain.route.service;
 import com.allforland.orda.common.error.BusinessException;
 import com.allforland.orda.common.error.ErrorCode;
 import com.allforland.orda.common.geo.LineStringGeometry;
+import com.allforland.orda.common.walking.EstimatedStepsCalculator;
 import com.allforland.orda.domain.auth.service.AuthService;
 import com.allforland.orda.domain.route.dto.RouteCandidateResponse;
 import com.allforland.orda.domain.route.dto.RouteSearchRequest;
@@ -36,9 +37,11 @@ public class RouteService {
     private static final String RESULT_NO_PATH = "NO_PATH";
     private static final String RESULT_SAME_POINT = "SAME_POINT";
     private static final String DECIMAL = "[-+]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)([eE][-+]?[0-9]+)?";
+
     private final RouteMapper mapper;
     private final AuthService authService;
     private final ObjectMapper objectMapper;
+    private final EstimatedStepsCalculator estimatedStepsCalculator;
     private final double snapMaxDistanceM;
     private final double slopePenalty;
 
@@ -46,6 +49,7 @@ public class RouteService {
             RouteMapper mapper,
             AuthService authService,
             ObjectMapper objectMapper,
+            EstimatedStepsCalculator estimatedStepsCalculator,
             @Value("${orda.route.snap-max-distance-m:300}") double snapMaxDistanceM,
             @Value("${orda.route.slope-penalty:10}") double slopePenalty) {
         if (!Double.isFinite(snapMaxDistanceM) || snapMaxDistanceM <= 0) {
@@ -57,6 +61,7 @@ public class RouteService {
         this.mapper = mapper;
         this.authService = authService;
         this.objectMapper = objectMapper;
+        this.estimatedStepsCalculator = estimatedStepsCalculator;
         this.snapMaxDistanceM = snapMaxDistanceM;
         this.slopePenalty = slopePenalty;
     }
@@ -206,6 +211,8 @@ public class RouteService {
                 path.estTimeMin(),
                 path.ascentM(),
                 path.descentM(),
+                estimatedStepsCalculator.calculate(path.lengthM()),
+                estimatedStepsCalculator.stepLengthM(),
                 found.edgeIds(),
                 found.geometry());
     }
@@ -233,6 +240,7 @@ public class RouteService {
         if (path.edgeIds() == null) {
             throw new IllegalStateException("Incomplete route path result");
         }
+
         List<String> edgeIds = Arrays.asList(path.edgeIds().split(","));
         if (edgeIds.size() != path.edgeCount()) {
             throw new IllegalStateException("Inconsistent route path result");
