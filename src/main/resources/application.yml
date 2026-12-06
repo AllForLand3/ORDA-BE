@@ -31,6 +31,8 @@ springdoc:
 orda:
   walking:
     step-length-m: ${ORDA_WALKING_STEP_LENGTH_M:0.68}
+    calorie-weight-kg: ${ORDA_WALKING_CALORIE_WEIGHT_KG:70}
+    calorie-met: ${ORDA_WALKING_CALORIE_MET:6.0}
   analysis:
     result-time-zone: ${ORDA_ANALYSIS_RESULT_TIME_ZONE}
   dem:
