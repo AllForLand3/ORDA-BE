@@ -19,7 +19,9 @@
       <arg column="est_time_min" javaType="java.math.BigDecimal"/>
       <arg column="ascent_m" javaType="java.math.BigDecimal"/>
       <arg column="descent_m" javaType="java.math.BigDecimal"/>
+      <arg column="total_cost" javaType="java.math.BigDecimal"/>
       <arg column="geometry_json" javaType="java.lang.String"/>
+      <arg column="geometry_hex" javaType="java.lang.String"/>
     </constructor>
   </resultMap>
 
@@ -37,7 +39,7 @@
        NULL total. -->
   <select id="findShortestPath" resultMap="pathResult">
     WITH path AS (
-      SELECT d.path_seq, d.node, d.edge
+      SELECT d.path_seq, d.node, d.edge, d.cost
       FROM pgr_dijkstra(
         format(
           'SELECT edge_id AS id, source_node_id AS source, target_node_id AS target,
@@ -67,9 +69,41 @@
              AS ascent_m,
            CASE WHEN bool_and(t.descent_m IS NOT NULL) THEN round(sum(t.descent_m), 1) END
              AS descent_m,
+           (SELECT round(sum(p.cost)::numeric, 2) FROM path p) AS total_cost,
            ST_AsGeoJSON(ST_Transform(ST_MakeLine(t.geom ORDER BY t.path_seq), 4326), 7, 0)
-             AS geometry_json
+             AS geometry_json,
+           encode(ST_AsEWKB(ST_MakeLine(t.geom ORDER BY t.path_seq)), 'hex') AS geometry_hex
     FROM traversed t
+  </select>
+
+  <!-- total_cost is the sum of the pgr_dijkstra edge costs for the searched criterion, and
+       geometry_hex keeps the EPSG:5179 line as EWKB for route_candidate.geom.
+       DML with RETURNING: never cached, and run inside the calling service's write transaction.
+       The request has no level, so exp_level_cd is NULL. LESS_STAIR is not supported. -->
+  <select id="insertRoutingRun" resultType="java.lang.Long" affectData="true" flushCache="true" useCache="false">
+    INSERT INTO routing_run (
+      user_id, start_node_id, end_node_id, exp_level_cd,
+      dist_first_yn, gentle_slope_yn, less_stair_yn, result_cd, cand_cnt
+    ) VALUES (
+      #{userId}, #{startNodeId}, #{endNodeId}, NULL,
+      #{distFirstYn}, #{gentleSlopeYn}, 'N', #{resultCd}, #{candidateCount}
+    ) RETURNING run_id
+  </select>
+
+  <!-- edgeIds is the server-built comma list of edge IDs in traversal order; edge_seq and
+       path_hash (md5) come from the same string. Each candidate is the cheapest path for its own
+       criterion, so cond_met_yn is always 'Y'. Stair counts are not stored: stair_spot_cnt keeps its
+       column default 0, and real counts come from POST /routes/nearby. -->
+  <select id="insertRouteCandidate" resultType="java.lang.Long" affectData="true" flushCache="true" useCache="false">
+    INSERT INTO route_candidate (
+      run_id, rank_no, priority_cond_cd, edge_seq, path_hash, geom,
+      length_m, est_time_min, ascent_m, descent_m, total_cost, cond_met_yn
+    ) VALUES (
+      #{runId}, #{rank}, #{priorityCondition}, string_to_array(#{edgeIds}, ',')::bigint[],
+      md5(#{edgeIds}), ST_GeomFromEWKB(decode(#{geometryHex}, 'hex')),
+      #{lengthM}, #{estTimeMin,jdbcType=NUMERIC}, #{ascentM,jdbcType=NUMERIC},
+      #{descentM,jdbcType=NUMERIC}, #{totalCost}, 'Y'
+    ) RETURNING cand_id
   </select>
 
   <resultMap id="snapResult" type="com.allforland.orda.domain.route.vo.RouteSnapRow">

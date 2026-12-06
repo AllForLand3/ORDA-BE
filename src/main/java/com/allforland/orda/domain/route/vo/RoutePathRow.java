@@ -16,5 +16,12 @@ public class RoutePathRow {
     private final BigDecimal estTimeMin;
     private final BigDecimal ascentM;
     private final BigDecimal descentM;
+
+    /** pgr_dijkstra가 쓴 간선 비용 합계. */
+    private final BigDecimal totalCost;
+
     private final String geometryJson;
+
+    /** 저장용 EPSG:5179 형상 EWKB hex. */
+    private final String geometryHex;
 }
