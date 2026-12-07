@@ -8,11 +8,15 @@ import com.allforland.orda.domain.course.dto.CourseDetailResponse;
 import com.allforland.orda.domain.course.dto.CourseListItemResponse;
 import com.allforland.orda.domain.course.dto.CourseUpdateRequest;
 import com.allforland.orda.domain.course.service.CourseEditTagService;
+import com.allforland.orda.domain.course.service.CourseGeoJsonWriter;
 import com.allforland.orda.domain.course.service.CourseService;
+import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -27,13 +31,14 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
-/** 코스 CRUD HTTP 요청을 처리한다. */
+/** 코스 조회, 저장, 수정, 삭제 및 내보내기 요청을 처리한다. */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/courses")
 public class CourseController {
     private final CourseService service;
     private final CourseEditTagService editTags;
+    private final CourseGeoJsonWriter geoJsonWriter;
 
     /** 현재 사용자의 미삭제 코스를 페이지당 최대 9개 조회한다. 페이지 번호는 0부터 시작한다. */
     @GetMapping
@@ -65,6 +70,20 @@ public class CourseController {
                 .cacheControl(CacheControl.noStore())
                 .eTag(editTags.tag(course))
                 .body(course);
+    }
+
+    /** 현재 사용자가 소유한 코스를 조회해 GeoJSON 파일로 반환한다. */
+    @GetMapping(value = "/{courseId}/export", produces = "application/geo+json")
+    public ResponseEntity<byte[]> export(@PathVariable String courseId) throws IOException {
+        CourseGeoJsonWriter.GeoJsonFile file = geoJsonWriter.write(service.get(courseId));
+        ContentDisposition disposition =
+                ContentDisposition.attachment()
+                        .filename(file.filename(), StandardCharsets.UTF_8)
+                        .build();
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore().cachePrivate())
+                .headers(headers -> headers.setContentDisposition(disposition))
+                .body(file.content());
     }
 
     /** 코스 이름, 메모 또는 형상을 부분 수정한다. */
