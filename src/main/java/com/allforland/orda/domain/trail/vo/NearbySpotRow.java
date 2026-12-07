@@ -14,6 +14,7 @@ public class NearbySpotRow {
     private final String sourceClass;
     private final String detail;
     private final BigDecimal distanceM;
+    private final BigDecimal distanceFromStartM;
     private final BigDecimal matchDistanceM;
     private final String verifyStatus;
     private final Double longitude;

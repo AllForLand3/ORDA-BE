@@ -25,6 +25,7 @@ import lombok.experimental.Accessors;
     "sourceClass",
     "detail",
     "distanceM",
+    "distanceFromStartM",
     "matchDistanceM",
     "verifyStatus",
     "tags",
@@ -35,6 +36,10 @@ public class NearbySpotItem {
     private final String sourceClass;
     private final String detail;
     private final BigDecimal distanceM;
+
+    /** 경로 출발점에서 지점에 가장 가까운 경로 위치까지의 경로상 거리(m). 경로 순서 정렬에 쓴다. */
+    private final BigDecimal distanceFromStartM;
+
     private final BigDecimal matchDistanceM;
     private final String verifyStatus;
     private final List<SpotTagItem> tags;

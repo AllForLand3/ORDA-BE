@@ -48,6 +48,7 @@ public class TrailQueryService {
     /** 후보 간선 수 상한. 후보는 같은 간선을 두 번 지나지 않아 산 전체 간선 수(관악산 1,377개)를 넘지 않으므로 정상 후보는 막지 않는다. */
     static final int MAXIMUM_EDGE_COUNT = 2000;
 
+    private static final String STAIR_TAG = "STAIR";
     private static final Set<String> SPOT_TAGS =
             Set.of(
                     "STAIR", "STEEP", "ROPE", "DANGER", "WATER", "REST", "PEAK", "VIEW", "TOILET",
@@ -263,21 +264,30 @@ public class TrailQueryService {
             List<NearbySpotRow> rows, String verifyStatus, Map<String, Integer> counts) {
         Map<Long, List<SpotTagItem>> tags = tagsBySpot(rows, verifyStatus);
 
-        // 계단 등 태그 수는 태그 Point 개수가 아니라 해당 태그를 가진 대표 상세지점 수다.
+        // 태그 수는 태그 Point 개수가 아니라 해당 태그를 가진 대표 상세지점 수다.
         List<NearbySpotItem> items = new ArrayList<>();
+        List<Long> stairSpotIds = new ArrayList<>();
         for (NearbySpotRow row : rows) {
             List<SpotTagItem> spotTags = tags.getOrDefault(row.spotId(), List.of());
             spotTags.forEach(item -> counts.merge(item.tag(), 1, Integer::sum));
+            if (spotTags.stream().anyMatch(item -> STAIR_TAG.equals(item.tag()))) {
+                stairSpotIds.add(row.spotId());
+            }
             items.add(
                     new NearbySpotItem(
                             Long.toString(row.spotId()),
                             row.sourceClass(),
                             row.detail(),
                             row.distanceM(),
+                            row.distanceFromStartM(),
                             row.matchDistanceM(),
                             row.verifyStatus(),
                             spotTags,
                             point(row.longitude(), row.latitude())));
+        }
+        // 계단은 시작·끝 지점과 한 계단에 찍힌 여러 지점을 하나로 묶어 센다. 목록(items)은 지점별로 그대로 둔다.
+        if (!stairSpotIds.isEmpty()) {
+            counts.put(STAIR_TAG, mapper.countStairGroups(stairSpotIds));
         }
         return items;
     }
@@ -306,6 +316,7 @@ public class TrailQueryService {
                             row.name(),
                             row.address(),
                             row.distanceM(),
+                            row.distanceFromStartM(),
                             row.locationBasis(),
                             row.verifyStatus(),
                             point(row.longitude(), row.latitude())));

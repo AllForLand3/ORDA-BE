@@ -16,6 +16,7 @@
       <arg column="src_class_nm" javaType="java.lang.String"/>
       <arg column="detail_txt" javaType="java.lang.String"/>
       <arg column="distance_m" javaType="java.math.BigDecimal"/>
+      <arg column="distance_from_start_m" javaType="java.math.BigDecimal"/>
       <arg column="match_distance_m" javaType="java.math.BigDecimal"/>
       <arg column="verify_status_cd" javaType="java.lang.String"/>
       <arg column="longitude" javaType="java.lang.Double"/>
@@ -39,6 +40,7 @@
       <arg column="fac_nm" javaType="java.lang.String"/>
       <arg column="addr" javaType="java.lang.String"/>
       <arg column="distance_m" javaType="java.math.BigDecimal"/>
+      <arg column="distance_from_start_m" javaType="java.math.BigDecimal"/>
       <arg column="loc_basis_cd" javaType="java.lang.String"/>
       <arg column="verify_status_cd" javaType="java.lang.String"/>
       <arg column="longitude" javaType="java.lang.Double"/>
@@ -128,10 +130,13 @@
     )
   </select>
 
-  <!-- 거리는 EPSG:5179 코스 형상과 지점 사이의 평면 최단거리(m)다. -->
+  <!-- 거리는 EPSG:5179 코스 형상과 지점 사이의 평면 최단거리(m)다.
+       출발점 기준 거리는 코스 시작점에서 지점에 가장 가까운 코스 위치까지의 코스상 거리(m)다. -->
   <select id="findNearbySpots" resultMap="nearbySpotResult">
     SELECT s.spot_id, s.src_class_nm, s.detail_txt,
            ROUND(ST_Distance(c.geom, s.geom)::numeric, 1) AS distance_m,
+           ROUND((ST_LineLocatePoint(c.geom, s.geom) * ST_Length(c.geom))::numeric, 1)
+               AS distance_from_start_m,
            (SELECT MIN(m.dist_m)
             FROM spot_edge_match m
             WHERE m.spot_id = s.spot_id AND m.match_status_cd &lt;&gt; 'REJECTED') AS match_distance_m,
@@ -145,6 +150,32 @@
     WHERE c.course_id = #{courseId}
       AND <include refid="visibleTaggedSpot"/>
     ORDER BY distance_m, s.spot_id
+  </select>
+
+  <!-- 계단 수는 trail_edge.stair_spot_cnt Seed와 같은 기준으로 센다.
+       "계단시작"·"계단끝" 지점은 시작·끝 중 많은 쪽 수만큼, 그 밖의 계단 지점은 10m 이내끼리 묶어 하나로 센다.
+       Seed는 구간별로 묶지만 이 조회는 반경 안 결과 전체를 한 번에 묶는다. -->
+  <select id="countStairGroups" resultType="int">
+    WITH stair_spot AS (
+        SELECT s.geom,
+               CASE
+                   WHEN s.detail_txt ~ '계단시작' THEN 'START'
+                   WHEN s.detail_txt ~ '계단끝' THEN 'END'
+                   ELSE 'POINT'
+               END AS stair_kind
+        FROM trail_spot s
+        WHERE s.spot_id IN
+          <foreach collection="spotIds" item="spotId" open="(" separator="," close=")">#{spotId}</foreach>
+    ),
+    point_cluster AS (
+        SELECT ST_ClusterDBSCAN(geom, eps := 10, minpoints := 1) OVER () AS cluster_no
+        FROM stair_spot
+        WHERE stair_kind = 'POINT'
+    )
+    SELECT (greatest(count(*) FILTER (WHERE stair_kind = 'START'),
+                     count(*) FILTER (WHERE stair_kind = 'END'))
+            + (SELECT count(DISTINCT cluster_no) FROM point_cluster))::integer
+    FROM stair_spot
   </select>
 
   <select id="findSpotTags" resultMap="spotTagResult">
@@ -168,10 +199,13 @@
     )
   </select>
 
-  <!-- 거리는 EPSG:5179 코스 형상과 시설 사이의 평면 최단거리(m)다. -->
+  <!-- 거리는 EPSG:5179 코스 형상과 시설 사이의 평면 최단거리(m)다.
+       출발점 기준 거리는 코스 시작점에서 시설에 가장 가까운 코스 위치까지의 코스상 거리(m)다. -->
   <select id="findNearbyFacilities" resultMap="nearbyFacilityResult">
     SELECT f.facility_id, f.fac_type_cd, f.fac_nm, f.addr,
            ROUND(ST_Distance(c.geom, f.geom)::numeric, 1) AS distance_m,
+           ROUND((ST_LineLocatePoint(c.geom, f.geom) * ST_Length(c.geom))::numeric, 1)
+               AS distance_from_start_m,
            f.loc_basis_cd, f.verify_status_cd,
            ST_X(ST_Transform(f.geom, 4326)) AS longitude,
            ST_Y(ST_Transform(f.geom, 4326)) AS latitude
@@ -202,23 +236,55 @@
         <foreach collection="edgeIds" item="edgeId" open="(" separator="," close=")">#{edgeId}</foreach>
   </select>
 
-  <!-- 후보 경로선: 요청 간선을 하나의 EPSG:5179 MultiLineString으로 모은다. 거리 계산에는 순서가 필요 없다. -->
-  <sql id="routeLine">
-    SELECT ST_Collect(e.geom) AS geom
-    FROM trail_edge e
-    WHERE e.mountain_id = #{mountainId}
-      AND e.edge_id IN
-        <foreach collection="edgeIds" item="edgeId" open="(" separator="," close=")">#{edgeId}</foreach>
+  <!-- 후보 경로: 요청 간선으로 두 EPSG:5179 형상을 만든다.
+       geom: 간선을 순서 없이 모은 MultiLineString. 경로와의 거리·반경 조건에 쓴다(기존과 같음).
+       line: edgeIds 순서대로 간선 방향을 맞춰 이은 LineString. 출발점 기준 거리에만 쓴다.
+         두 번째 간선부터는 앞 간선과 공유하는 노드에서 출발하도록 뒤집고,
+         첫 간선은 다음 간선과 공유하는 노드에서 끝나도록 뒤집는다.
+         간선이 하나뿐이면 출발 방향을 알 수 없으므로 source→target 방향으로 본다. -->
+  <sql id="routeCtes">
+    route_edge AS (
+        SELECT e.geom, e.source_node_id, e.target_node_id, r.ord,
+               LAG(e.source_node_id) OVER w AS prev_source_id,
+               LAG(e.target_node_id) OVER w AS prev_target_id,
+               LEAD(e.source_node_id) OVER w AS next_source_id,
+               LEAD(e.target_node_id) OVER w AS next_target_id
+        FROM unnest(ARRAY[<foreach collection="edgeIds" item="edgeId" separator=",">#{edgeId}</foreach>]::bigint[])
+             WITH ORDINALITY AS r(edge_id, ord)
+        JOIN trail_edge e ON e.edge_id = r.edge_id AND e.mountain_id = #{mountainId}
+        WINDOW w AS (ORDER BY r.ord)
+    ),
+    route AS (
+        SELECT ST_Collect(re.geom) AS geom,
+               ST_MakeLine(
+                   CASE
+                       WHEN re.prev_source_id IS NOT NULL
+                            AND re.source_node_id NOT IN (re.prev_source_id, re.prev_target_id)
+                            AND re.target_node_id IN (re.prev_source_id, re.prev_target_id)
+                           THEN ST_Reverse(re.geom)
+                       WHEN re.prev_source_id IS NULL
+                            AND re.next_source_id IS NOT NULL
+                            AND re.target_node_id NOT IN (re.next_source_id, re.next_target_id)
+                            AND re.source_node_id IN (re.next_source_id, re.next_target_id)
+                           THEN ST_Reverse(re.geom)
+                       ELSE re.geom
+                   END
+                   ORDER BY re.ord) AS line
+        FROM route_edge re
+    )
   </sql>
 
-  <!-- 거리는 EPSG:5179 후보 경로선과 지점 사이의 평면 최단거리(m)다.
+  <!-- 거리는 EPSG:5179 후보 경로와 지점 사이의 평면 최단거리(m)다.
+       출발점 기준 거리는 후보 경로 시작점에서 지점에 가장 가까운 경로 위치까지의 경로상 거리(m)다.
        visibleTaggedSpot의 태그·검수 필터는 이 조회에서 쓰지 않으므로 null로 둔다. -->
   <select id="findRouteNearbySpots" resultMap="nearbySpotResult">
     <bind name="tag" value="null"/>
     <bind name="verifyStatus" value="null"/>
-    WITH route AS (<include refid="routeLine"/>)
+    WITH <include refid="routeCtes"/>
     SELECT s.spot_id, s.src_class_nm, s.detail_txt,
            ROUND(ST_Distance(r.geom, s.geom)::numeric, 1) AS distance_m,
+           ROUND((ST_LineLocatePoint(r.line, s.geom) * ST_Length(r.line))::numeric, 1)
+               AS distance_from_start_m,
            (SELECT MIN(m.dist_m)
             FROM spot_edge_match m
             WHERE m.spot_id = s.spot_id AND m.match_status_cd &lt;&gt; 'REJECTED') AS match_distance_m,
@@ -233,11 +299,14 @@
     ORDER BY distance_m, s.spot_id
   </select>
 
-  <!-- 거리는 EPSG:5179 후보 경로선과 시설 사이의 평면 최단거리(m)다. -->
+  <!-- 거리는 EPSG:5179 후보 경로와 시설 사이의 평면 최단거리(m)다.
+       출발점 기준 거리는 후보 경로 시작점에서 시설에 가장 가까운 경로 위치까지의 경로상 거리(m)다. -->
   <select id="findRouteNearbyFacilities" resultMap="nearbyFacilityResult">
-    WITH route AS (<include refid="routeLine"/>)
+    WITH <include refid="routeCtes"/>
     SELECT f.facility_id, f.fac_type_cd, f.fac_nm, f.addr,
            ROUND(ST_Distance(r.geom, f.geom)::numeric, 1) AS distance_m,
+           ROUND((ST_LineLocatePoint(r.line, f.geom) * ST_Length(r.line))::numeric, 1)
+               AS distance_from_start_m,
            f.loc_basis_cd, f.verify_status_cd,
            ST_X(ST_Transform(f.geom, 4326)) AS longitude,
            ST_Y(ST_Transform(f.geom, 4326)) AS latitude

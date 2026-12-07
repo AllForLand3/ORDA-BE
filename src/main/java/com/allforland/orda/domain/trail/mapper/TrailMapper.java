@@ -29,6 +29,9 @@ public interface TrailMapper {
             @Param("tag") String tag,
             @Param("verifyStatus") String verifyStatus);
 
+    /** 계단 상세지점들을 같은 계단끼리 묶은 계단 수를 센다. 기준은 trail_edge.stair_spot_cnt Seed와 같다. */
+    int countStairGroups(@Param("spotIds") List<Long> spotIds);
+
     /** 상세지점들의 태그를 조회한다. includeRejected가 false이면 REJECTED 태그를 제외한다. */
     List<SpotTagRow> findSpotTags(
             @Param("spotIds") List<Long> spotIds,
