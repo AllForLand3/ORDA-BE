@@ -236,13 +236,11 @@
         <foreach collection="edgeIds" item="edgeId" open="(" separator="," close=")">#{edgeId}</foreach>
   </select>
 
-  <!-- 후보 경로: 요청 간선으로 두 EPSG:5179 형상을 만든다.
-       geom: 간선을 순서 없이 모은 MultiLineString. 경로와의 거리·반경 조건에 쓴다(기존과 같음).
-       line: edgeIds 순서대로 간선 방향을 맞춰 이은 LineString. 출발점 기준 거리에만 쓴다.
-         두 번째 간선부터는 앞 간선과 공유하는 노드에서 출발하도록 뒤집고,
-         첫 간선은 다음 간선과 공유하는 노드에서 끝나도록 뒤집는다.
-         간선이 하나뿐이면 출발 방향을 알 수 없으므로 source→target 방향으로 본다. -->
-  <sql id="routeCtes">
+  <!-- 후보 간선의 진행 방향: edgeIds 순서대로 간선마다 뒤집을지(reversed) 정한다.
+       두 번째 간선부터는 앞 간선과 공유하는 노드에서 출발하도록 뒤집고,
+       첫 간선은 다음 간선과 공유하는 노드에서 끝나도록 뒤집는다.
+       간선이 하나뿐이면 출발 방향을 알 수 없으므로 source→target 방향으로 본다. -->
+  <sql id="routeEdgeCtes">
     route_edge AS (
         SELECT e.geom, e.source_node_id, e.target_node_id, r.ord,
                LAG(e.source_node_id) OVER w AS prev_source_id,
@@ -254,23 +252,53 @@
         JOIN trail_edge e ON e.edge_id = r.edge_id AND e.mountain_id = #{mountainId}
         WINDOW w AS (ORDER BY r.ord)
     ),
-    route AS (
-        SELECT ST_Collect(re.geom) AS geom,
-               ST_MakeLine(
-                   CASE
-                       WHEN re.prev_source_id IS NOT NULL
-                            AND re.source_node_id NOT IN (re.prev_source_id, re.prev_target_id)
-                            AND re.target_node_id IN (re.prev_source_id, re.prev_target_id)
-                           THEN ST_Reverse(re.geom)
-                       WHEN re.prev_source_id IS NULL
-                            AND re.next_source_id IS NOT NULL
-                            AND re.target_node_id NOT IN (re.next_source_id, re.next_target_id)
-                            AND re.source_node_id IN (re.next_source_id, re.next_target_id)
-                           THEN ST_Reverse(re.geom)
-                       ELSE re.geom
-                   END
-                   ORDER BY re.ord) AS line
+    oriented_edge AS (
+        SELECT re.geom, re.source_node_id, re.target_node_id, re.ord,
+               CASE
+                   WHEN re.prev_source_id IS NOT NULL
+                        AND re.source_node_id NOT IN (re.prev_source_id, re.prev_target_id)
+                        AND re.target_node_id IN (re.prev_source_id, re.prev_target_id)
+                       THEN true
+                   WHEN re.prev_source_id IS NULL
+                        AND re.next_source_id IS NOT NULL
+                        AND re.target_node_id NOT IN (re.next_source_id, re.next_target_id)
+                        AND re.source_node_id IN (re.next_source_id, re.next_target_id)
+                       THEN true
+                   ELSE false
+               END AS reversed
         FROM route_edge re
+    )
+  </sql>
+
+  <!-- edgeIds가 순서대로 이어지는지 확인한다. 앞 간선의 도착 노드와 다음 간선의 출발 노드가 모두 같아야 한다.
+       이어지지 않은 간선을 하나의 선으로 이으면 없는 구간까지 출발점 기준 거리에 더해지므로 잘못된 후보로 본다. -->
+  <select id="routeEdgesConnected" resultType="boolean">
+    WITH <include refid="routeEdgeCtes"/>,
+    traversal AS (
+        SELECT oe.ord,
+               CASE WHEN oe.reversed THEN oe.target_node_id ELSE oe.source_node_id END AS from_node_id,
+               CASE WHEN oe.reversed THEN oe.source_node_id ELSE oe.target_node_id END AS to_node_id
+        FROM oriented_edge oe
+    )
+    SELECT NOT EXISTS (
+        SELECT 1
+        FROM traversal a
+        JOIN traversal b ON b.ord = a.ord + 1
+        WHERE a.to_node_id &lt;&gt; b.from_node_id
+    )
+  </select>
+
+  <!-- 후보 경로: 요청 간선으로 두 EPSG:5179 형상을 만든다.
+       geom: 간선을 순서 없이 모은 MultiLineString. 경로와의 거리·반경 조건에 쓴다(기존과 같음).
+       line: 진행 방향에 맞춰 edgeIds 순서대로 이은 LineString. 출발점 기준 거리에만 쓴다. -->
+  <sql id="routeCtes">
+    <include refid="routeEdgeCtes"/>,
+    route AS (
+        SELECT ST_Collect(oe.geom) AS geom,
+               ST_MakeLine(
+                   CASE WHEN oe.reversed THEN ST_Reverse(oe.geom) ELSE oe.geom END
+                   ORDER BY oe.ord) AS line
+        FROM oriented_edge oe
     )
   </sql>
 

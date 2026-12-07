@@ -119,6 +119,10 @@ public class TrailQueryService {
         if (mapper.countRouteEdges(mountainId, edgeIds) != edgeIds.size()) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST);
         }
+        // 이어지지 않은 간선은 출발점 기준 거리에 없는 구간을 더하게 되므로 경로 탐색 결과가 아니다.
+        if (!mapper.routeEdgesConnected(mountainId, edgeIds)) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
 
         Map<String, Integer> spotCounts = new TreeMap<>();
         List<NearbySpotItem> spots =

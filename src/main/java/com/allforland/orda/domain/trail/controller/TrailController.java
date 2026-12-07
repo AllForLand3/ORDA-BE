@@ -89,6 +89,7 @@ public class TrailController {
                     "경로 탐색 응답 후보의 edgeIds로 후보 경로선을 만들고, 반경 안의 태그 상세지점(spots)과"
                             + " 화장실·주차장(facilities)을 거리순으로 조회합니다. radiusM은 기본 200, 허용 1~500입니다."
                             + " 간선이 없거나 다른 산 간선·통행 불가 간선이 있으면 400입니다."
+                            + " edgeIds가 순서대로 이어지지 않아도 400입니다."
                             + " spots·facilities의 counts·dataAvailable·items 의미는 코스 주변 조회와 같습니다."
                             + " distanceFromStartM은 edgeIds 순서대로 이은 후보 경로의 시작점 기준 거리(m)입니다."
                             + " 간선이 하나뿐이면 간선의 source→target 방향을 출발 방향으로 봅니다.")

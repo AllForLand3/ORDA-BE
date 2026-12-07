@@ -39,7 +39,9 @@ BEGIN
       AND d.dataset_nm = 'molit:parking:15012896'
       AND f.src_fac_id = 'B551898:117-2-000011'
       AND f.fac_type_cd = 'PARKING'
-      AND f.dup_of_facility_id IS NULL;
+      AND f.dup_of_facility_id IS NULL
+      -- 대표가 검수 제외(REJECTED)이면 조회에서 두 시설이 모두 빠지므로 지정하지 않는다.
+      AND f.verify_status_cd <> 'REJECTED';
 
     SELECT COUNT(*)
     INTO duplicate_count
