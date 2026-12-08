@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.allforland.orda.domain.analysis.terrain.mapper.RouteElevationMapper">
+
+  <resultMap id="routeElevationGeometryResult"
+             type="com.allforland.orda.domain.analysis.terrain.vo.RouteElevationGeometryRow">
+    <constructor>
+      <arg column="geometry_hex" javaType="java.lang.String"/>
+      <arg column="actual_length_m" javaType="java.lang.Double"/>
+      <arg column="valid" javaType="java.lang.Boolean"/>
+      <arg column="area_available" javaType="java.lang.Boolean"/>
+      <arg column="covered" javaType="java.lang.Boolean"/>
+    </constructor>
+  </resultMap>
+
+  <select id="activeMountainExists" resultType="boolean" useCache="false">
+    SELECT EXISTS (
+      SELECT 1
+      FROM public.mountain
+      WHERE mountain_id = #{mountainId}
+        AND use_yn = 'Y'
+    )
+  </select>
+
+  <!-- 입력 좌표를 EPSG:5179로 변환하며 형상 순서와 방향을 유지한다. -->
+  <select id="prepareGeometry"
+          resultMap="routeElevationGeometryResult"
+          useCache="false">
+    WITH input_geometry AS (
+      SELECT ST_SetSRID(
+        ST_GeomFromGeoJSON(#{geometryJson}),
+        4326
+      ) AS geom
+    ), projected AS (
+      SELECT CASE
+        WHEN ST_IsValid(geom)
+          AND NOT ST_IsEmpty(geom)
+          AND GeometryType(geom) = 'LINESTRING'
+          AND ST_NDims(geom) = 2
+        THEN ST_Transform(geom, 5179)
+      END AS geom
+      FROM input_geometry
+    ), area_rows AS (
+      SELECT geom,
+             COALESCE(
+               ST_SRID(geom) = 5179
+               AND ST_NDims(geom) = 2
+               AND GeometryType(geom) = 'MULTIPOLYGON'
+               AND NOT ST_IsEmpty(geom)
+               AND ST_IsValid(geom),
+               false
+             ) AS valid
+      FROM public.service_area
+      WHERE mountain_id = #{mountainId}
+        AND use_yn = 'Y'
+    ), area AS (
+      SELECT count(*) > 0
+               AND COALESCE(bool_and(valid), false) AS available,
+             ST_Union(CASE WHEN valid THEN geom END) AS geom
+      FROM area_rows
+    ), measured AS (
+      SELECT geom,
+             ST_Length(geom) AS actual_length_m,
+             COALESCE(
+               GeometryType(geom) = 'LINESTRING'
+               AND ST_SRID(geom) = 5179
+               AND ST_NDims(geom) = 2
+               AND NOT ST_IsEmpty(geom)
+               AND ST_IsValid(geom),
+               false
+             ) AS valid
+      FROM projected
+    )
+    SELECT encode(ST_AsEWKB(m.geom), 'hex') AS geometry_hex,
+           m.actual_length_m,
+           m.valid AND m.actual_length_m > 0 AS valid,
+           a.available AS area_available,
+           CASE
+             WHEN a.available AND m.valid
+             THEN ST_Covers(a.geom, m.geom)
+             ELSE false
+           END AS covered
+    FROM measured m
+    CROSS JOIN area a
+  </select>
+
+</mapper>

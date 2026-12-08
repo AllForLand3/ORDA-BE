@@ -15,6 +15,7 @@ public class NearbyFacilityRow {
     private final String name;
     private final String address;
     private final BigDecimal distanceM;
+    private final BigDecimal distanceFromStartM;
     private final String locationBasis;
     private final String verifyStatus;
     private final Double longitude;

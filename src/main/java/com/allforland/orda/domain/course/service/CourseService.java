@@ -4,6 +4,8 @@ import com.allforland.orda.common.dto.PageResponse;
 import com.allforland.orda.common.error.BusinessException;
 import com.allforland.orda.common.error.ErrorCode;
 import com.allforland.orda.common.geo.LineStringGeometry;
+import com.allforland.orda.common.walking.EstimatedCaloriesCalculator;
+import com.allforland.orda.common.walking.EstimatedStepsCalculator;
 import com.allforland.orda.domain.auth.service.AuthService;
 import com.allforland.orda.domain.course.dto.CourseCreateRequest;
 import com.allforland.orda.domain.course.dto.CourseDetailResponse;
@@ -15,6 +17,7 @@ import com.allforland.orda.domain.course.vo.CourseRow;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Objects;
@@ -30,10 +33,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class CourseService {
     private static final int LIST_PAGE_SIZE = 9;
     private static final BigDecimal MAXIMUM_LENGTH = new BigDecimal("99999999.9");
+    private static final BigDecimal MINUTES_PER_DISTANCE_M = new BigDecimal("0.012");
+    private static final BigDecimal MINUTES_PER_ASCENT_M = new BigDecimal("0.1");
     private final CourseMapper mapper;
     private final AuthService authService;
     private final ObjectMapper objectMapper;
     private final CourseEditTagService editTags;
+    private final EstimatedStepsCalculator estimatedStepsCalculator;
+    private final EstimatedCaloriesCalculator estimatedCaloriesCalculator;
+    private final CourseAnalysisConditions analysisConditions;
 
     /** 전체 개수와 최대 9개의 코스·주변 집계를 동일 스냅샷에서 조회한다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -287,7 +295,13 @@ public class CourseService {
 
     /** 현재 사용자 소유 범위에서 코스를 조회하고 필요하면 행을 잠근다. */
     private CourseRow requireCourse(long courseId, long owner, boolean lock) {
-        CourseRow course = mapper.findCourse(courseId, owner, lock);
+        CourseRow course =
+                mapper.findCourse(
+                        courseId,
+                        owner,
+                        lock,
+                        analysisConditions.demId(),
+                        analysisConditions.sampleIntervalM());
         if (course == null) {
             throw new BusinessException(ErrorCode.COURSE_NOT_FOUND);
         }
@@ -360,6 +374,7 @@ public class CourseService {
                 || course.rowVersion().isBlank()) {
             throw stateUnavailable();
         }
+
         LineStringGeometry geometry;
         try {
             geometry = objectMapper.readValue(course.geometryJson(), LineStringGeometry.class);
@@ -367,6 +382,8 @@ public class CourseService {
         } catch (JsonProcessingException | BusinessException exception) {
             throw stateUnavailable();
         }
+
+        BigDecimal estTimeMin = estimatedTimeMin(course);
         return new CourseDetailResponse(
                 Long.toString(course.courseId()),
                 Long.toString(course.mountainId()),
@@ -376,7 +393,24 @@ public class CourseService {
                 course.revNo(),
                 geometry,
                 course.lengthM(),
+                estimatedStepsCalculator.calculate(course.lengthM()),
+                estimatedStepsCalculator.stepLengthM(),
+                estTimeMin,
+                estimatedCaloriesCalculator.calculate(estTimeMin),
+                estimatedCaloriesCalculator.weightKg(),
+                estimatedCaloriesCalculator.met(),
                 course.rowVersion());
+    }
+
+    /** 현재 버전의 완전한 분석이 있을 때만 기존 경로 탐색과 같은 식으로 시간을 계산한다. */
+    private BigDecimal estimatedTimeMin(CourseRow course) {
+        if (course.ascentM() == null) {
+            return null;
+        }
+        return course.lengthM()
+                .multiply(MINUTES_PER_DISTANCE_M)
+                .add(course.ascentM().multiply(MINUTES_PER_ASCENT_M))
+                .setScale(1, RoundingMode.HALF_UP);
     }
 
     /** 코스 저장 상태 오류를 생성한다. */

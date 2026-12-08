@@ -32,7 +32,11 @@ public class TrailController {
             summary = "코스 주변 상세지점 조회",
             description =
                     "현재 코스 형상 반경 안의 계단·쉼터·조망·급경사·로프·위험 등 태그 상세지점을 거리순으로 조회합니다."
-                            + " counts는 태그별 상세지점 수이며, 검수에서 제외(REJECTED)된 지점·태그는 포함하지 않습니다.")
+                            + " counts는 태그별 상세지점 수이며, 검수에서 제외(REJECTED)된 지점·태그는 포함하지 않습니다."
+                            + " counts.STAIR는 계단 시작·끝 지점과 10m 이내 계단 지점을 하나로 묶은 계단 수이고,"
+                            + " items는 지점별로 모두 반환합니다."
+                            + " distanceFromStartM은 코스 시작점에서 지점에 가장 가까운 코스 위치까지의 거리(m)로,"
+                            + " 경로 순서 정렬에 씁니다.")
     @GetMapping("/courses/{courseId}/spots")
     public ResponseEntity<NearbySpotsResponse> getCourseSpots(
             @PathVariable("courseId") String courseId,
@@ -56,7 +60,11 @@ public class TrailController {
     /** 현재 코스 형상 반경 안의 시설을 거리순으로 조회한다(I-02). */
     @Operation(
             summary = "코스 주변 시설 조회",
-            description = "현재 코스 형상 반경 안의 화장실·주차장을 거리순으로 조회하고 유형별 개수를 함께 반환합니다.")
+            description =
+                    "현재 코스 형상 반경 안의 화장실·주차장을 거리순으로 조회하고 유형별 개수를 함께 반환합니다."
+                            + " 중복 지정된 시설은 대표 1건만 반환합니다."
+                            + " distanceFromStartM은 코스 시작점에서 시설에 가장 가까운 코스 위치까지의 거리(m)로,"
+                            + " 경로 순서 정렬에 씁니다.")
     @GetMapping("/courses/{courseId}/facilities")
     public ResponseEntity<NearbyFacilitiesResponse> getCourseFacilities(
             @PathVariable("courseId") String courseId,
@@ -81,7 +89,10 @@ public class TrailController {
                     "경로 탐색 응답 후보의 edgeIds로 후보 경로선을 만들고, 반경 안의 태그 상세지점(spots)과"
                             + " 화장실·주차장(facilities)을 거리순으로 조회합니다. radiusM은 기본 200, 허용 1~500입니다."
                             + " 간선이 없거나 다른 산 간선·통행 불가 간선이 있으면 400입니다."
-                            + " spots·facilities의 counts·dataAvailable·items 의미는 코스 주변 조회와 같습니다.")
+                            + " edgeIds가 순서대로 이어지지 않아도 400입니다."
+                            + " spots·facilities의 counts·dataAvailable·items 의미는 코스 주변 조회와 같습니다."
+                            + " distanceFromStartM은 edgeIds 순서대로 이은 후보 경로의 시작점 기준 거리(m)입니다."
+                            + " 간선이 하나뿐이면 간선의 source→target 방향을 출발 방향으로 봅니다.")
     @PostMapping("/routes/nearby")
     public ResponseEntity<RouteNearbyResponse> getRouteNearby(
             @RequestBody RouteNearbyRequest request) {

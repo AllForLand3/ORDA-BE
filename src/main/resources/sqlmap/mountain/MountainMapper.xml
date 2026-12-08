@@ -27,6 +27,17 @@
         <result property="longitude" column="longitude"/>
         <result property="latitude" column="latitude"/>
     </resultMap>
+
+    <resultMap id="keyPlaceItemMap"
+               type="com.allforland.orda.domain.mountain.dto.KeyPlaceItem">
+        <id property="placeId" column="place_id"/>
+        <result property="nodeId" column="node_id"/>
+        <result property="placeName" column="place_nm"/>
+        <result property="placeType" column="place_type_cd"/>
+        <result property="verifyStatus" column="verify_status_cd"/>
+        <result property="longitude" column="longitude"/>
+        <result property="latitude" column="latitude"/>
+    </resultMap>
     
     <resultMap id="serviceAreaRowMap"
 	           type="com.allforland.orda.domain.mountain.dto.ServiceAreaRow">
@@ -123,6 +134,52 @@
         FROM mountain m
         WHERE m.mountain_id = #{mountainId}
           AND m.use_yn = 'Y'
+    </select>
+
+    <select id="findKeyPlaces" resultMap="keyPlaceItemMap">
+        SELECT
+            place.place_id,
+            node.node_id,
+            place.place_nm,
+            place.place_type_cd,
+            place.verify_status_cd,
+            round(ST_X(ST_Transform(node.geom, 4326))::numeric, 7)::double precision AS longitude,
+            round(ST_Y(ST_Transform(node.geom, 4326))::numeric, 7)::double precision AS latitude
+        FROM key_place place
+        JOIN trail_node node
+          ON node.place_id = place.place_id
+         AND node.mountain_id = place.mountain_id
+        JOIN mountain mountain
+          ON mountain.mountain_id = place.mountain_id
+        WHERE place.mountain_id = #{mountainId}
+          AND place.use_yn = 'Y'
+          AND place.verify_status_cd &lt;&gt; 'REJECTED'
+          AND mountain.use_yn = 'Y'
+        <if test="placeType != null">
+          AND place.place_type_cd = #{placeType}
+        </if>
+        <if test="keyword != null">
+          AND place.place_nm ILIKE CONCAT('%', #{keyword}, '%')
+        </if>
+          AND EXISTS (
+              SELECT 1
+              FROM trail_edge edge
+              WHERE edge.mountain_id = place.mountain_id
+                AND edge.pass_yn = 'Y'
+                AND (edge.source_node_id = node.node_id OR edge.target_node_id = node.node_id)
+          )
+        ORDER BY
+            CASE place.place_type_cd
+                WHEN 'ENTRANCE' THEN 1
+                WHEN 'SUMMIT' THEN 2
+                WHEN 'VIEW' THEN 3
+                WHEN 'JUNCTION' THEN 4
+                WHEN 'WATER' THEN 5
+                ELSE 6
+            END,
+            place.place_nm,
+            place.place_id,
+            node.node_id
     </select>
 	
 	<select id="findServiceAreas" resultMap="serviceAreaRowMap">

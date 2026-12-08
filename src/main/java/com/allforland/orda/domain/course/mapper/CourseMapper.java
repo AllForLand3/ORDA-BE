@@ -23,7 +23,9 @@ public interface CourseMapper {
     CourseRow findCourse(
             @Param("courseId") long courseId,
             @Param("ownerUserId") long ownerUserId,
-            @Param("lock") boolean lock);
+            @Param("lock") boolean lock,
+            @Param("analysisDemId") long analysisDemId,
+            @Param("analysisSampleIntervalM") BigDecimal analysisSampleIntervalM);
 
     Long insertCourse(
             @Param("mountainId") long mountainId,
